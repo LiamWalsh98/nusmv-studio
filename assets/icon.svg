@@ -1,4 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#db2777"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="600" fill="#ffffff">NE</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-labelledby="title">
+  <title id="title">NuSMV Studio</title>
+  <!-- Circular adaptation of Lucide Workflow. See runtime/licenses/Lucide.txt. -->
+  <rect width="32" height="32" rx="7" fill="#E3EEEA"/>
+  <circle cx="7" cy="9" r="2" fill="#116854"/>
+  <g fill="none" stroke="#116854" stroke-width="2">
+    <path d="M9 9h10M23 13v7a3 3 0 0 1-3 3h-7"/>
+    <circle cx="23" cy="9" r="4"/>
+    <circle cx="9" cy="23" r="4"/>
+  </g>
 </svg>

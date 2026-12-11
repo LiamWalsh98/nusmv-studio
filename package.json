@@ -52,6 +52,7 @@
     "asar": false,
     "files": [
       "LICENSE",
+      "assets/icon*.png",
       "*.mjs",
       "!*.test.mjs",
       "preload.cjs",
@@ -77,11 +78,13 @@
       }
     },
     "win": {
+      "icon": "assets/icon.ico",
       "target": [
         "nsis"
       ]
     },
     "linux": {
+      "icon": "assets/icon.png",
       "target": [
         "AppImage"
       ],

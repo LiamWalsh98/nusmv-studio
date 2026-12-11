@@ -19,7 +19,7 @@ const paths = await packager({
     ],
   },
   appBundleId: 'studio.nusmv.editor',
-  icon: process.platform === 'darwin' ? 'assets/icon.icns' : undefined,
+  icon: 'assets/icon',
   extraResource: ['assets/app-update.yml'],
   overwrite: true,
   asar: false,

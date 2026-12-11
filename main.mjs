@@ -85,6 +85,13 @@ function menuAction(label, accelerator, command) {
     click: () => win?.webContents.send('command', command),
   };
 }
+function updateAppIcon() {
+  const filename = nativeTheme.shouldUseDarkColors ? 'icon-dark.png' : 'icon.png';
+  const icon = path.join(root, 'assets', filename);
+  if (mac) app.dock.setIcon(icon);
+  else if (win && !win.isDestroyed()) win.setIcon(icon);
+}
+
 function openWindow() {
   win = new BrowserWindow({
     width: 1440,
@@ -103,6 +110,7 @@ function openWindow() {
       nodeIntegration: false,
     },
   });
+  updateAppIcon();
   let vimControlKeys = '';
   const navigation = (event, keys) => {
     if (trusted(event) && typeof keys === 'string') vimControlKeys = keys;
@@ -524,6 +532,7 @@ if (!app.requestSingleInstanceLock()) {
     win.focus();
   });
   app.whenReady().then(() => {
+    nativeTheme.on('updated', updateAppIcon);
     if (mac && process.arch === 'arm64') {
       const libs = path.join(root, 'runtime', 'darwin-' + process.arch);
       process.env.DYLD_LIBRARY_PATH = [libs, process.env.DYLD_LIBRARY_PATH]
@@ -537,7 +546,7 @@ if (!app.requestSingleInstanceLock()) {
     engine = new EngineManager(app.getPath('userData'));
     const updater = electronUpdater.autoUpdater;
     let preferences;
-    try { preferences = appearance.read().updates; }
+    try { preferences = syncMode(appearance.read()).updates; }
     catch { preferences = { autoDownload: false, autoInstall: false }; }
     let installing = false;
     updates = new StudioUpdates(updater, preferences, state => {
