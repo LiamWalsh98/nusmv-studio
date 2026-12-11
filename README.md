@@ -50,7 +50,9 @@ Use **Settings** to check the engine and the application separately. The engine 
 
 Open **Settings → Updates** to check the public stable release feed. Use **Download update** to stage a release and **Restart and install** to apply it. Automatic downloads check at launch and every six hours while Studio is open. Automatic installation applies a downloaded update on a normal quit, after the unsaved-document prompt. Both preferences start off.
 
-For distribution, run `npm run package:release` on each target platform. Attach the installer or ZIP, blockmap and generated `latest*.yml` files from `release/distribution/` to the same public stable GitHub release. Sign distributed macOS builds with the same Developer ID Application identity across versions. Windows uses NSIS and Linux uses AppImage.
+Download the macOS Apple Silicon ZIP, Windows x64 installer, or Linux x64 AppImage from [GitHub Releases](https://github.com/LiamWalsh98/nusmv-studio/releases). Private releases require a GitHub account with repository access.
+
+GitHub Actions runs the unit tests and probes a downloaded NuSMV engine on all three platforms for pushes and pull requests. For a release, set the package and lockfile version, commit and push the source, then run `bash scripts/release.sh` from a clean checkout with the Jiggicons CLI authenticated. This stages the compiled renderer in a private draft and pushes the matching version tag. The release workflow packages each binary, runs the desktop smoke tests, and publishes all three downloads and SHA-256 checksums together.
 
 ## Build from source
 
