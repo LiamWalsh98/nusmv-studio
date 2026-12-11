@@ -88,7 +88,13 @@ try {
     await page.waitForFunction(w => innerWidth === w, width);
     const geometry = await page.locator('#settings-dialog').evaluate(dialog => {
       const rect = selector => dialog.querySelector(selector).getBoundingClientRect();
+      const name = dialog.querySelector('#theme-name');
+      const style = getComputedStyle(name);
+      const ink = document.createElement('canvas').getContext('2d');
+      ink.font = getComputedStyle(name, '::placeholder').font;
+      const available = name.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       return {
+        placeholderFits: ink.measureText(name.placeholder).width <= available,
         dialogWidth: dialog.clientWidth, overflow: dialog.scrollWidth > dialog.clientWidth,
         glowWidth: rect('.glow-setting').width, nameWidth: rect('#theme-name').width,
         accentGap: rect('#theme-accent').left - rect('.accent-setting label').right,
@@ -100,6 +106,7 @@ try {
       };
     });
     assert.ok(!geometry.overflow && geometry.glowWidth < 140 && geometry.nameWidth < 240);
+    assert.ok(geometry.placeholderFits, 'The full custom name placeholder fits at width ' + width);
     assert.ok(geometry.accentAligned && geometry.accentGap < 20);
     assert.ok(geometry.secondColumn && geometry.engineWidth < geometry.dialogWidth / 2);
     if (width === 1440) assert.ok(geometry.lowerRows === 1 && geometry.height === geometry.viewport);
@@ -196,7 +203,7 @@ try {
   await page.locator('html[data-lowercase]').waitFor();
   async function checkLowercase() {
     assert.equal(await page.locator('#settings-title').textContent(), 'settings');
-    assert.equal(await page.locator('#theme-name').getAttribute('placeholder'), 'custom theme name');
+    assert.equal(await page.locator('#theme-name').getAttribute('placeholder'), 'custom name');
     assert.equal(await page.locator('#theme-preset option:checked').textContent(), 'Evening shift');
     assert.equal(await page.locator('#theme-preset option').first().textContent(), 'mojave amber');
     assert.equal(await page.locator('#tab-properties').evaluate(el => el.innerText.trim()), 'properties');
