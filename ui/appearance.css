@@ -1,3 +1,4 @@
+:root[data-starting] * { transition: none !important; }
 /* Text ink and control fill are separate so pale accents work in daylight. */
 :root { color-scheme: dark; }
 :root[data-mode="light"] { color-scheme: light; }

@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const commands = [
   'appVersion',
+  'interfaceReady',
   'setAppIcon',
   'contextMenu',
   'readVimMappings',

@@ -26,6 +26,7 @@ import { readVimMappings } from './vim-config.mjs';
 import electronUpdater from 'electron-updater';
 import { StudioUpdates } from './app-updates.mjs';
 import { ThemeStore } from './theme-store.mjs';
+import { defaultAppearance, resolveAppearance } from './theme-options.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Workspace, contains } from './workspace.mjs';
 import { EngineManager } from './engine.mjs';
@@ -36,6 +37,7 @@ const page = path.join(root, 'dist/ui/index.html');
 const mac = process.platform === 'darwin';
 const releases = 'https://github.com/LiamWalsh98/nusmv-studio/releases';
 let nonchalance = false;
+let windowTheme = resolveAppearance(defaultAppearance());
 const uiLabel = text => nonchalance ? text.toLowerCase() : text;
 const filters = () => [
   { name: uiLabel('NuSMV models'), extensions: ['smv'] },
@@ -148,6 +150,17 @@ handle('setAppIcon', data => {
   else win.setIcon(icon);
 });
 
+function windowBackground() {
+  return windowTheme[nativeTheme.shouldUseDarkColors ? 'dark' : 'light'].base16.base00;
+}
+
+let waitingForFirstFrame = false;
+handle('interfaceReady', () => {
+  if (!waitingForFirstFrame) return;
+  waitingForFirstFrame = false;
+  win.show();
+});
+
 function openWindow() {
   win = new BrowserWindow({
     width: 1440,
@@ -158,7 +171,8 @@ function openWindow() {
     titleBarStyle: 'hidden',
     titleBarOverlay: mac ? true : { height: 52, color: '#00000000' },
     ...(mac ? { trafficLightPosition: { x: 16, y: 19 } } : { autoHideMenuBar: true }),
-    backgroundColor: '#141818',
+    show: false,
+    backgroundColor: windowBackground(),
     webPreferences: {
       preload: path.join(root, 'preload.cjs'),
       sandbox: true,
@@ -209,7 +223,13 @@ function openWindow() {
     activeId = null;
     dirty = false;
   });
-  win.loadFile(page);
+  waitingForFirstFrame = true;
+  const opening = win;
+  opening.loadFile(page).catch(error => {
+    if (opening.isDestroyed()) return;
+    dialog.showErrorBox(uiLabel('Could not open NuSMV Studio'), error.message);
+    opening.close();
+  });
 }
 
 const appearance = new ThemeStore(path.join(homedir(), '.nusmv-studio-themes.json'));
@@ -221,7 +241,9 @@ function syncMode(settings) {
       setDirty(dirty);
     }
   }
+  windowTheme = resolveAppearance(settings);
   if (nativeTheme.themeSource !== settings.mode) nativeTheme.themeSource = settings.mode;
+  win?.setBackgroundColor(windowBackground());
   return settings;
 }
 handle('readAppearance', () => syncMode(appearance.read()));
@@ -589,6 +611,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', (_, args, cwd) => {
     for (const file of modelArgs(args.slice(1))) queueFile(path.resolve(cwd, file));
     if (!win) return openWindow();
+    if (waitingForFirstFrame) return;
     if (win.isMinimized()) win.restore();
     win.show();
     win.focus();

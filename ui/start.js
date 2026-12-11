@@ -17,4 +17,11 @@ async function start() {
   dialog.showModal();
   dialog.addEventListener('cancel', (event) => event.preventDefault());
 }
-start();
+// The first Electron paint can precede both settings IPC and Monaco setup.
+// Give the themed layout a frame to paint before exposing the window.
+start().finally(() => {
+  requestAnimationFrame(() => {
+    document.documentElement.removeAttribute('data-starting');
+    requestAnimationFrame(() => window.studio.interfaceReady?.());
+  });
+});
