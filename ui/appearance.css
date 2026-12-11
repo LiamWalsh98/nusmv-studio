@@ -98,7 +98,7 @@
 }
 :root[data-buttons="outline"] .tool { box-shadow: inset 0 0 0 1px color-mix(in srgb,currentColor 28%,transparent); }
 
-.appearance-fields { display: grid; grid-template-columns: minmax(150px, 240px) max-content max-content; gap: 12px 24px; align-items: end; }
+.appearance-fields { display: grid; grid-template-columns: minmax(150px, 240px) repeat(3, max-content); gap: 12px 24px; align-items: end; }
 .appearance-fields label { display: block; color: var(--text-muted); font-size: 12px; }
 .appearance-fields .field { display: block; width: 100%; }
 .appearance-fields .select-field, .appearance-fields input.field { margin-top: 4px; }
@@ -167,6 +167,8 @@ input[role="switch"]:checked { background: var(--accent); border-color: var(--ac
 input[role="switch"]:checked::before { left: 15px; background: var(--bg); }
 input[role="switch"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .appearance-fields .glow-setting { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+:root[data-lowercase] #vim-status > span:first-child { text-transform: lowercase; }
+:root[data-lowercase] :is(.tab, .setting-group h3) { text-transform: none; }
 @media (max-width: 650px) {
   .sheet { width: calc(100vw - 20px); max-height: calc(100dvh - 20px); }
   .appearance-fields { grid-template-columns: minmax(0, 1fr); }

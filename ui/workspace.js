@@ -1,3 +1,5 @@
+import { labelText, labelAttribute, setLabel } from './labels.js';
+
 export function createExplorer({ studio, icon, openFile, newFile, report }) {
   const tree = document.getElementById('project-tree');
   const optionsKey = 'workspace.expanded';
@@ -13,22 +15,22 @@ export function createExplorer({ studio, icon, openFile, newFile, report }) {
   function setWelcomeAction(id, command, label) {
     const button = document.getElementById(id);
     button.dataset.command = command;
-    button.lastElementChild.textContent = label;
+    setLabel(button.lastElementChild, label);
   }
   const keyFor = (project, relative) => JSON.stringify([project, relative]);
   function message(host, text, depth = 0) {
     const el = document.createElement('div');
     el.className = 'tree-message';
     el.style.marginLeft = depth * 12 + 'px';
-    el.textContent = text;
+    el.append(text);
     host.append(el);
   }
   function action(host, title, glyph, callback) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'tool is-small';
-    button.title = title;
-    button.setAttribute('aria-label', title);
+    labelAttribute(button, 'title', ...title);
+    labelAttribute(button, 'aria-label', ...title);
     button.append(icon(glyph));
     button.onclick = () => Promise.resolve(callback()).catch(report);
     host.append(button);
@@ -89,13 +91,13 @@ export function createExplorer({ studio, icon, openFile, newFile, report }) {
     if (!item.directory) return;
     const actions = document.createElement('div');
     actions.className = 'tree-actions';
-    action(actions, 'New model in ' + item.name, 'document-add', () =>
+    action(actions, ['New model in ', item.name], 'document-add', () =>
       newFile(project, item.relative),
     );
     if (root) {
       action(
         actions,
-        'Remove ' + item.name + ' from workspace',
+        ['Remove ', item.name, ' from workspace'],
         'subtract',
         async () => {
           await studio.removeProject(project);
@@ -112,13 +114,13 @@ export function createExplorer({ studio, icon, openFile, newFile, report }) {
       if (current === generation)
         message(
           group,
-          'Folder unavailable. ' + (err.message ?? err),
+          labelText('Folder unavailable. ', String(err.message ?? err)),
           depth + 1,
         );
       return;
     }
     if (current !== generation) return;
-    if (!children.length) message(group, 'Empty folder', depth + 1);
+    if (!children.length) message(group, labelText('Empty folder'), depth + 1);
     await Promise.all(
       children.map((child) => entry(group, project, child, depth + 1, current)),
     );

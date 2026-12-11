@@ -1,8 +1,9 @@
+import { labelText, labelAttribute, setLabel } from './labels.js';
 import { stateValues } from './state-values.js';
 
 function element(tag, text, className) {
   const item = document.createElement(tag);
-  item.textContent = text;
+  item.append(text);
   if (className) item.className = className;
   return item;
 }
@@ -25,8 +26,7 @@ export function createStateInspector({ select, overview, icon, stepTrace, traceF
     const line = element('span', name + ': ' + before + ' ', 'transition-change');
     const arrow = element('button', '', 'transition-arrow');
     arrow.type = 'button';
-    arrow.title = 'Animate transition from ' + before + ' to ' + after;
-    arrow.setAttribute('aria-label', arrow.title);
+    for (const key of ['title', 'aria-label']) labelAttribute(arrow, key, 'Animate transition from ', before, ' to ', after);
     arrow.append(icon('arrow-right'));
     line.append(arrow, ' ' + after);
     return line;
@@ -35,9 +35,9 @@ export function createStateInspector({ select, overview, icon, stepTrace, traceF
   function traceNeighbor(body, mode) {
     const delta = mode === 'incoming' ? -1 : 1;
     const index = delta < 0 ? trace.previous : trace.next;
-    if (index === null) return element('p', delta < 0 ? 'Start of trace' : 'End of trace', 'state-empty');
+    if (index === null) return element('p', labelText(delta < 0 ? 'Start of trace' : 'End of trace'), 'state-empty');
     const group = element('div', '', 'trace-neighbor');
-    const target = element('button', 'State ' + trace.spec.trace.steps[index].id, 'state-transition');
+    const target = element('button', labelText('State ', trace.spec.trace.steps[index].id), 'state-transition');
     target.type = 'button';
     target.onclick = () => { stepTrace(delta); body.focus({preventScroll: true}); };
     group.append(target);
@@ -48,8 +48,8 @@ export function createStateInspector({ select, overview, icon, stepTrace, traceF
     if (from === to) {
       const loop = element('button', '', 'transition-arrow');
       loop.type = 'button';
-      loop.title = 'Animate self-loop';
-      loop.append(icon('arrow-loop'), ' Self-loop');
+      labelAttribute(loop, 'title', 'Animate self-loop');
+      loop.append(icon('arrow-loop'), labelText(' Self-loop'));
       group.append(loop);
       return group;
     }
@@ -74,26 +74,26 @@ export function createStateInspector({ select, overview, icon, stepTrace, traceF
     };
     const titles = trace ? {incoming: 'Previous step', outgoing: 'Next step'} : {incoming: 'Incoming', outgoing: 'Outgoing'};
     const title = titles[mode] ?? 'Values';
-    section.querySelector('.inspect-label').textContent = title;
-    section.querySelector('h3').title = title;
-    section.setAttribute('aria-label', title);
-    body.setAttribute('aria-label', title);
+    setLabel(section.querySelector('.inspect-label'), title);
+    labelAttribute(section.querySelector('h3'), 'title', title);
+    labelAttribute(section, 'aria-label', title);
+    labelAttribute(body, 'aria-label', title);
     section.querySelector('.inspect-count').textContent = trace && mode !== 'values' ? '' : counts[mode];
     function fields(entries, label) {
       if (!trace) return valueList(entries, label);
       const tree = traceFields(Array.from(entries, ([name, value]) => ({name, value})));
       tree.setAttribute('role', 'group');
-      tree.setAttribute('aria-label', label);
+      labelAttribute(tree, 'aria-label', label);
       return tree;
     }
     const content = document.createDocumentFragment();
     if (mode === 'values') {
       if (transitionInput) {
-        content.append(element('h4', 'Input ' + transitionInput.id, 'input-label'));
+        content.append(element('h4', labelText('Input ', transitionInput.id), 'input-label'));
         if (transitionInput.values.length) content.append(fields(transitionInput.values, 'Transition inputs'));
-        else content.append(element('p', 'No input values reported.', 'state-empty'));
-        if (transitionInput.truncated) content.append(element('p', 'The trace ends before the next state.', 'state-empty'));
-        content.append(element('h4', 'State values', 'input-label'));
+        else content.append(element('p', labelText('No input values reported.'), 'state-empty'));
+        if (transitionInput.truncated) content.append(element('p', labelText('The trace ends before the next state.'), 'state-empty'));
+        content.append(element('h4', labelText('State values'), 'input-label'));
       }
       const list = fields(selectedValues, 'State values');
       content.append(list.children.length ? list : element('p', selected.detail || selected.label, 'state-empty'));
@@ -105,7 +105,7 @@ export function createStateInspector({ select, overview, icon, stepTrace, traceF
         content.append(
           element(
             'p',
-            `No ${mode} transitions in this graph.`,
+            labelText(`No ${mode} transitions in this graph.`),
             'state-empty',
           ),
         );
@@ -129,9 +129,9 @@ export function createStateInspector({ select, overview, icon, stepTrace, traceF
         entry.append(row);
         if (self) {
           const loop = element('span', '', 'transition-change');
-          loop.append(icon('arrow-loop'), ' Self-loop');
+          loop.append(icon('arrow-loop'), labelText(' Self-loop'));
           row.append(loop);
-          row.title = 'Animate self-loop';
+          labelAttribute(row, 'title', 'Animate self-loop');
         } else {
           entry.append(changes.length ? changeLine(changes[0]) : element('span', neighbor.label, 'transition-change'));
           row.title = [route, ...changes.map(c => c.name + ': ' + c.before + ' → ' + c.after)].join('\n');
@@ -151,10 +151,9 @@ export function createStateInspector({ select, overview, icon, stepTrace, traceF
           'transition-more',
         );
         more.type = 'button';
-        more.title = 'Inspect all changed values';
-        more.setAttribute(
-          'aria-label',
-          'Inspect all ' + changes.length + ' changes on ' + route,
+        labelAttribute(more, 'title', 'Inspect all changed values');
+        labelAttribute(more, 'aria-label',
+          'Inspect all ' + changes.length + ' changes on ', route,
         );
         more.setAttribute('aria-expanded', 'false');
         const all = element('ul', '', 'transition-differences');
@@ -197,7 +196,7 @@ export function createStateInspector({ select, overview, icon, stepTrace, traceF
 function valueList(entries, label) {
   const list = document.createElement('dl');
   list.className = 'state-valuations';
-  list.setAttribute('aria-label', label);
+  labelAttribute(list, 'aria-label', label);
   for (const [name, value] of entries) list.append(element('dt', name), element('dd', value));
   return list;
 }

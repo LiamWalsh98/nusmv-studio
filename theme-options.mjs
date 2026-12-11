@@ -103,7 +103,7 @@ export const buttonStyles = {
   classic: 'Classic', square: 'Square', soft: 'Soft corners', rounded: 'Rounded',
   outline: 'Outlined', inset: 'Inset', raised: 'Bevelled', print: 'Offset shadow',
 };
-export const defaultAppearance = () => ({ version: 1, updates: { autoDownload: false, autoInstall: false }, vim: {}, selected: defaultTheme, mode: 'system', overrides: {}, custom: [] });
+export const defaultAppearance = () => ({ version: 1, uncMode: true, updates: { autoDownload: false, autoInstall: false }, vim: {}, selected: defaultTheme, mode: 'system', overrides: {}, custom: [] });
 
 export function validateOverrides(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid theme overrides.');

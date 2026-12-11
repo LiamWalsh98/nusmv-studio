@@ -1,3 +1,4 @@
+import { labelText, labelAttribute, registerStaticLabels, setUncMode } from './labels.js';
 import { backgrounds, buttonStyles, defaultAppearance, presets, resolveAppearance } from '../theme-options.mjs';
 import { editorTheme } from './editor-theme.js';
 
@@ -5,8 +6,10 @@ let state = defaultAppearance();
 export const savedVimOptions = () => ({ ...state.vim });
 let readError;
 export async function loadAppearance() {
+  registerStaticLabels();
   try { state = await window.studio.readAppearance(); }
   catch (error) { readError = error; }
+  setUncMode(state.uncMode);
 }
 
 const root = document.documentElement;
@@ -106,7 +109,7 @@ function buildChoices(key, options) {
       sample.className = key === 'background' ? 'pattern' : 'sample-button';
       sample.dataset[key] = value;
     }
-    label.append(radio, sample, document.createTextNode(name));
+    label.append(radio, sample, labelText(name));
     container.append(label);
   }
 }
@@ -116,12 +119,18 @@ export function connectAppearance(monaco, notify) {
   buildChoices('background', backgrounds);
   buildChoices('buttons', buttonStyles);
   function render() {
+    setUncMode(state.uncMode);
+    $('unc-mode').checked = state.uncMode;
     const { accent, theme } = applyAppearance(monaco);
     const groups = [['Built-in themes', presets], ['My themes', state.custom]];
     $('preset').replaceChildren(...groups.filter(([, list]) => list.length).map(([label, list]) => {
       const group = document.createElement('optgroup');
-      group.label = label;
-      group.append(...list.map(item => new Option(item.label ?? item.name, item.name)));
+      labelAttribute(group, 'label', label);
+      for (const item of list) {
+        const option = new Option(item.name, item.name);
+        if (list === presets) option.replaceChildren(labelText(item.label ?? item.name));
+        group.append(option);
+      }
       return group;
     }));
     $('preset').value = state.selected;
@@ -136,11 +145,12 @@ export function connectAppearance(monaco, notify) {
   async function change(action, value) {
     try {
       state = await window.studio.changeAppearance(action, value);
-      $('status').textContent = action === 'save' ? 'Saved to ~/.nusmv-studio-themes.json' : '';
+      $('status').replaceChildren(action === 'save' ? labelText('Saved to ', '~/.nusmv-studio-themes.json') : '');
       if (action === 'save') $('name').value = '';
     } catch (error) { $('status').textContent = error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
     render();
   }
+  $('unc-mode').onchange = event => change('uncMode', event.target.checked);
   $('preset').onchange = event => change('select', event.target.value);
   $('mode').onchange = event => change('mode', event.target.value);
   for (const key of ['background','buttons','glow','accent']) $(key).onchange = event => {

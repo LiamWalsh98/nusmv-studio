@@ -1,3 +1,4 @@
+import { labelAttribute, setLabel } from './labels.js';
 import { focusedLayout, walkMotion } from './focus-layout.js';
 import { stateValues } from './state-values.js';
 
@@ -15,8 +16,8 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
   const svg = element('svg', {
     class: 'graph-canvas',
     role: 'group',
-    'aria-label': 'State graph. Use arrow keys to browse states and Enter to inspect a state.',
   });
+  labelAttribute(svg, 'aria-label', 'State graph. Use arrow keys to browse states and Enter to inspect a state.');
   const viewport = element('g');
   const defs = element('defs');
   const arrow = element('marker', {
@@ -253,8 +254,8 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
       g.style.cursor = 'pointer';
       const title = element('title');
       const roles = [node.initial && 'Initial state', node.terminal && 'Terminal state (no enabled successor)'].filter(Boolean);
-      title.textContent = [node.detail ?? node.label, ...roles].join(' · ');
-      if (roles.length) g.setAttribute('aria-description', roles.join('. '));
+      setLabel(title, '', node.detail ?? node.label, roles.length ? ' · ' + roles.join(' · ') : '');
+      if (roles.length) labelAttribute(g, 'aria-description', roles.join('. '));
       const hit = element('circle', { class: 'graph-hit', r: RADIUS + 3, fill: 'transparent' });
       const dot = element('circle', {
         class: 'graph-dot',
@@ -286,7 +287,7 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
           element('circle', { cx: -51, r: 3.5, fill: 'var(--text)' }),
         );
         const label = element('text', { class: 'initial-label', x: -42, y: angle ? -32 : -9 });
-        label.textContent = 'Initial';
+        setLabel(label, 'Initial');
         entry.append(leader, label);
         g.append(entry);
         include(point.x - 60, point.y - (angle ? 43 : 22));
@@ -378,7 +379,7 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
     if (declarationTargets.has(label.dataset.declaration)) {
       label.setAttribute('role', 'link');
       const [field, value] = label.dataset.declaration.split(' = ');
-      label.setAttribute('aria-label', 'Go to declaration of ' + (value ? value + ' for ' + field : field));
+      labelAttribute(label, 'aria-label', 'Go to declaration of ', ...(value ? [value, ' for ', field] : [field]));
       if (label.closest('.graph-node')?.contains(document.activeElement)) label.setAttribute('tabindex', '0');
     } else {
       label.removeAttribute('role');
@@ -394,7 +395,7 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
     tooltip.hidden = id === null || Boolean(selected);
     if (!tooltip.hidden) {
       const node = byId.get(id);
-      tooltip.textContent = [captionsById.get(id).join(', '), node.initial && 'Initial', node.terminal && 'Terminal'].filter(Boolean).join(' · ');
+      setLabel(tooltip, '', captionsById.get(id).join(', '), (node.initial ? ' · Initial' : '') + (node.terminal ? ' · Terminal' : ''));
       positionTooltip();
     }
     svg.classList.toggle('is-focused', id !== null);

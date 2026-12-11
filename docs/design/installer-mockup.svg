@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="270" viewBox="0 0 560 270">
+  <title>NuSMV Studio installation path</title>
+  <defs>
+    <pattern id="scanlines" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 .5h4" stroke="#805600" opacity=".07"/>
+    </pattern>
+  </defs>
+  <rect width="560" height="270" fill="#F6E9CB"/>
+  <rect width="560" height="270" fill="url(#scanlines)"/>
+  <!-- Finder places the live app and Applications icons inside the two states. -->
+  <g fill="none" stroke="#805600" stroke-width="2.5">
+    <path d="M35 118h49M206 118h129"/>
+    <circle cx="149" cy="118" r="57"/>
+    <circle cx="410" cy="118" r="65"/>
+    <circle cx="410" cy="118" r="58"/>
+  </g>
+  <g fill="#805600">
+    <circle cx="35" cy="118" r="5"/>
+    <path d="m82 113 10 5-10 5zm252 0 11 5-11 5z"/>
+  </g>
+</svg>

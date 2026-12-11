@@ -10,7 +10,7 @@ const home = await mkdtemp(path.join(tmpdir(), 'nusmv-appearance-'));
 const binary = process.argv[2];
 const env = { ...process.env, HOME: home, USERPROFILE: home };
 delete env.ELECTRON_RUN_AS_NODE;
-const model = path.join(home, 'switch.smv');
+const model = path.join(home, 'SignalSwitch.smv');
 const dotfile = path.join(home, '.nusmv-studio-themes.json');
 let app, page;
 const errors = [];
@@ -22,7 +22,7 @@ async function launch() {
   page = await app.firstWindow();
   page.on('pageerror', err => errors.push(err.message));
   await page.locator('.graph-dot').first().waitFor();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: /^settings$/i }).click();
 }
 async function select(id, value, attr) {
   if (id === 'preset') await page.locator('#theme-preset').selectOption(value);
@@ -131,6 +131,7 @@ try {
   assert.equal(await page.locator('html').getAttribute('data-background'), 'scanlines');
   const fonts = () => page.evaluate(() => [getComputedStyle(document.body).fontFamily, getComputedStyle(document.querySelector('.view-lines')).fontFamily]);
   const originalFonts = await fonts();
+  const glyphColors = [];
   for (const mode of ['dark', 'light']) {
     await select('mode', mode, 'mode');
     for (const preset of presets) {
@@ -138,6 +139,12 @@ try {
       await select('preset', name, 'theme');
       assert.equal(await page.locator('html').getAttribute('data-mode'), mode);
       assert.deepEqual(await fonts(), originalFonts);
+      if (name === 'Mojave Amber') {
+        const glyph = page.locator('.workspace-art');
+        assert.equal(await glyph.locator('rect, image').count(), 0);
+        assert.equal(await glyph.locator('circle').count(), 3);
+        glyphColors.push(await glyph.locator('path').evaluate(path => getComputedStyle(path).stroke));
+      }
       await verifyEditorPalette(preset, mode);
       const colors = await page.evaluate(() => [
         getComputedStyle(document.querySelector('#editor .monaco-editor-background')).backgroundColor,
@@ -146,6 +153,7 @@ try {
       assert.equal(colors[0], colors[1], name + ' editor canvas');
     }
   }
+  assert.equal(new Set(glyphColors).size, 2, 'the workspace glyph changes ink with the color mode');
   await select('preset', 'Quantum Cyan', 'theme');
   await select('background', 'contours', 'background');
   assert.ok(await page.locator('#graph-stage').evaluate(el => getComputedStyle(el, '::before').maskImage.includes('contours')));
@@ -182,9 +190,33 @@ try {
   assert.equal(await page.locator('html').getAttribute('data-background'), 'dots');
   await page.locator('#theme-preset').selectOption('Evening shift');
   await page.waitForFunction(() => document.documentElement.dataset.background === 'contours');
+  const unc = page.locator('#theme-unc-mode');
+  assert.equal(await unc.isChecked(), true);
+  await unc.uncheck();
+  await page.locator('html[data-lowercase]').waitFor();
+  async function checkLowercase() {
+    assert.equal(await page.locator('#settings-title').textContent(), 'settings');
+    assert.equal(await page.locator('#theme-name').getAttribute('placeholder'), 'custom theme name');
+    assert.equal(await page.locator('#theme-preset option:checked').textContent(), 'Evening shift');
+    assert.equal(await page.locator('#theme-preset option').first().textContent(), 'mojave amber');
+    assert.equal(await page.locator('#tab-properties').evaluate(el => el.innerText.trim()), 'properties');
+    assert.equal(await page.locator('#zoom-fit').getAttribute('title'), 'fit to view');
+    assert.equal(await page.locator('.tab-filename').textContent(), 'SignalSwitch.smv');
+    assert.equal(await page.locator('.close-document').getAttribute('aria-label'), 'close SignalSwitch.smv');
+    assert.equal(await page.locator('#engine-path').textContent(), await page.locator('#engine-path').getAttribute('title'));
+    assert.ok(await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.some(item => item.label === 'file')));
+    assert.ok(await page.locator('#editor .view-line').first().textContent().then(line => line.includes('MODULE')));
+  }
+  await checkLowercase();
+  assert.equal(JSON.parse(await readFile(dotfile)).uncMode, false);
   await app.close();
   app = null;
   await launch();
+  await checkLowercase();
+  await page.locator('#theme-unc-mode').check();
+  await page.locator('html:not([data-lowercase])').waitFor();
+  assert.equal(await page.locator('#settings-title').textContent(), 'Settings');
+  assert.equal(await page.locator('#theme-preset option').first().textContent(), 'Mojave Amber');
   assert.equal(await page.locator('#theme-preset').inputValue(), 'Evening shift');
   assert.equal(await page.locator('html').getAttribute('data-buttons'), 'raised');
   const parent = presets.find(preset => preset.name === 'Quantum Cyan');
@@ -196,8 +228,11 @@ try {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.waitForFunction(() => document.documentElement.dataset.mode === 'dark');
   await verifyEditorPalette(parent, 'dark');
+  const glyphInk = () => page.locator('.workspace-art path').evaluate(path => getComputedStyle(path).stroke);
+  const darkInk = await glyphInk();
   await page.emulateMedia({ colorScheme: 'light' });
   await page.waitForFunction(() => document.documentElement.dataset.mode === 'light');
+  assert.notEqual(await glyphInk(), darkInk, 'System mode updates the bare glyph when the OS appearance changes');
   assert.deepEqual(errors, []);
   console.log('Verified 15 presets in both modes, fonts, graph and button overrides, dotfile saving and restart.');
 } finally {

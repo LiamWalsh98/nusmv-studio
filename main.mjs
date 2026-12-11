@@ -34,9 +34,11 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 const page = path.join(root, 'dist/ui/index.html');
 const mac = process.platform === 'darwin';
 const releases = 'https://github.com/LiamWalsh98/nusmv-studio/releases';
-const filters = [
-  { name: 'NuSMV models', extensions: ['smv'] },
-  { name: 'All files', extensions: ['*'] },
+let uncMode = true;
+const uiLabel = text => uncMode ? text : text.toLowerCase();
+const filters = () => [
+  { name: uiLabel('NuSMV models'), extensions: ['smv'] },
+  { name: uiLabel('All files'), extensions: ['*'] },
 ];
 let win, engine, workspace, activeId, dirty = false;
 let documents = new Map();
@@ -75,7 +77,7 @@ function setDirty(value) {
   win.setTitle(
     (value ? '• ' : '') +
       (currentFile ? path.basename(currentFile) + ' — ' : '') +
-      'NuSMV Studio',
+      uiLabel('NuSMV Studio'),
   );
 }
 function menuAction(label, accelerator, command) {
@@ -85,6 +87,56 @@ function menuAction(label, accelerator, command) {
     click: () => win?.webContents.send('command', command),
   };
 }
+function studioMenu(template) {
+  const menu = Menu.buildFromTemplate(template);
+  if (!uncMode) {
+    const lower = items => {
+      for (const item of items) {
+        if (item.label) item.label = uiLabel(item.label);
+        if (item.submenu) lower(item.submenu.items);
+      }
+    };
+    lower(menu.items);
+  }
+  return menu;
+}
+
+function installMenu() {
+  Menu.setApplicationMenu(studioMenu([
+    ...(mac ? [{ role: 'appMenu' }] : []),
+    {
+      label: 'File',
+      submenu: [
+        menuAction('New Tab', 'CmdOrCtrl+T', 'new'),
+        menuAction('New Model', 'CmdOrCtrl+N', 'new'),
+        menuAction('New Project…', undefined, 'createProject'),
+        menuAction('Add Project Folder…', undefined, 'addProject'),
+        menuAction('Choose Workspace Folder…', undefined, 'chooseWorkspace'),
+        menuAction('Open…', 'CmdOrCtrl+O', 'open'),
+        menuAction('Save', 'CmdOrCtrl+S', 'save'),
+        menuAction('Save As…', 'CmdOrCtrl+Shift+S', 'saveAs'),
+        { type: 'separator' },
+        menuAction('Settings…', 'CmdOrCtrl+,', 'settings'),
+        menuAction('Close Tab', 'CmdOrCtrl+W', 'closeTab'),
+        { role: 'close', label: 'Close Window', accelerator: 'CmdOrCtrl+Shift+W' },
+      ],
+    },
+    { role: 'editMenu' },
+    { label: 'View', submenu: [
+      menuAction('Toggle Project Explorer', 'CmdOrCtrl+B', 'toggleExplorer'),
+      menuAction('Toggle Properties and Output', 'CmdOrCtrl+Shift+J', 'toggleResults'),
+    ] },
+    {
+      label: 'Model',
+      submenu: [
+        menuAction('Check Model', 'CmdOrCtrl+Enter', 'check'),
+        menuAction('Show Completions', 'CmdOrCtrl+J', 'suggest'),
+      ],
+    },
+    { role: 'windowMenu' },
+  ]));
+}
+
 function updateAppIcon() {
   const filename = nativeTheme.shouldUseDarkColors ? 'icon-dark.png' : 'icon.png';
   const icon = path.join(root, 'assets', filename);
@@ -98,7 +150,7 @@ function openWindow() {
     height: 920,
     minWidth: 850,
     minHeight: 600,
-    title: 'NuSMV Studio',
+    title: uiLabel('NuSMV Studio'),
     titleBarStyle: 'hidden',
     titleBarOverlay: mac ? true : { height: 52, color: '#00000000' },
     ...(mac ? { trafficLightPosition: { x: 16, y: 19 } } : { autoHideMenuBar: true }),
@@ -137,8 +189,8 @@ function openWindow() {
       dirty &&
       dialog.showMessageBoxSync(win, {
         type: 'warning',
-        message: 'Discard unsaved changes in open tabs?',
-        buttons: ['Keep editing', 'Discard'],
+        message: uiLabel('Discard unsaved changes in open tabs?'),
+        buttons: ['Keep editing', 'Discard'].map(uiLabel),
         defaultId: 0,
         cancelId: 0,
       }) === 0
@@ -159,6 +211,13 @@ function openWindow() {
 
 const appearance = new ThemeStore(path.join(homedir(), '.nusmv-studio-themes.json'));
 function syncMode(settings) {
+  if (uncMode !== settings.uncMode) {
+    uncMode = settings.uncMode;
+    if (win && !win.isDestroyed()) {
+      installMenu();
+      setDirty(dirty);
+    }
+  }
   if (nativeTheme.themeSource !== settings.mode) nativeTheme.themeSource = settings.mode;
   return settings;
 }
@@ -222,15 +281,15 @@ handle('contextMenu', async (surface, context = {}) => {
         break;
       default: throw Error('Unknown context menu.');
     }
-    const menu = Menu.buildFromTemplate(items);
+    const menu = studioMenu(items);
     menu.popup({window: owner, callback: () => setImmediate(() => resolve(null))});
   });
 });
 handle('setWorkspaceFolder', async mode => {
   if (mode === 'create') {
     const picked = await dialog.showSaveDialog(win, {
-      title: 'Create a new workspace', buttonLabel: 'Create workspace',
-      nameFieldLabel: 'Workspace name:', defaultPath: workspace.defaultFolder,
+      title: uiLabel('Create a new workspace'), buttonLabel: uiLabel('Create workspace'),
+      nameFieldLabel: uiLabel('Workspace name:'), defaultPath: workspace.defaultFolder,
       properties: ['createDirectory'],
     });
     if (picked.canceled) return false;
@@ -240,8 +299,8 @@ handle('setWorkspaceFolder', async mode => {
   } else {
     const open = mode === 'open';
     const picked = await dialog.showOpenDialog(win, {
-      title: open ? 'Open existing workspace' : 'Choose workspace folder',
-      buttonLabel: open ? 'Open workspace' : 'Use workspace folder',
+      title: uiLabel(open ? 'Open existing workspace' : 'Choose workspace folder'),
+      buttonLabel: uiLabel(open ? 'Open workspace' : 'Use workspace folder'),
       defaultPath: workspace.folder,
       properties: open ? ['openDirectory'] : ['openDirectory', 'createDirectory'],
     });
@@ -254,7 +313,7 @@ handle('setWorkspaceFolder', async mode => {
 });
 handle('addProject', async () => {
   const result = await dialog.showOpenDialog(win, {
-    title: 'Add an existing project folder',
+    title: uiLabel('Add an existing project folder'),
     properties: ['openDirectory'],
   });
   return result.canceled ? null : workspace.add(result.filePaths[0]);
@@ -264,9 +323,9 @@ handle('createProject', async () => {
   if (workspace.state.folder === workspace.defaultFolder)
     await mkdir(workspace.folder, { recursive: true });
   const picked = await dialog.showSaveDialog(win, {
-    title: 'Create a project folder',
-    nameFieldLabel: 'Project name:',
-    buttonLabel: 'Create project',
+    title: uiLabel('Create a project folder'),
+    nameFieldLabel: uiLabel('Project name:'),
+    buttonLabel: uiLabel('Create project'),
     defaultPath: path.join(workspace.folder, 'New-project'),
     properties: ['createDirectory'],
   });
@@ -355,7 +414,7 @@ documentCommand('restoreDocuments', async () => {
 });
 documentCommand('open', async () => {
   const session = documents;
-  const picked = await dialog.showOpenDialog(win, { filters, properties: ['openFile'] });
+  const picked = await dialog.showOpenDialog(win, { filters: filters(), properties: ['openFile'] });
   return picked.canceled ? null : opened(await readDocument(picked.filePaths[0], session));
 });
 documentCommand('externalDocument', async () => {
@@ -417,7 +476,7 @@ documentCommand('save', async (id, text, saveAs) => {
   if (!file || saveAs) {
     const picked = await dialog.showSaveDialog(win, {
       defaultPath: file || path.join(doc.folder || workspace.state.projects[0] || app.getPath('documents'), 'model.smv'),
-      filters,
+      filters: filters(),
     });
     if (picked.canceled) return null;
     file = picked.filePath;
@@ -497,7 +556,7 @@ handle('cancel', (kind, id) => {
 handle('engine', () => engine.status());
 handle('chooseEngine', async () => {
   const picked = await dialog.showOpenDialog(win, {
-    title: 'Select NuSMV executable',
+    title: uiLabel('Select NuSMV executable'),
     properties: ['openFile'],
   });
   return picked.canceled ? null : engine.choose(picked.filePaths[0]);
@@ -554,7 +613,7 @@ if (!app.requestSingleInstanceLock()) {
       if (installing && state.phase === 'error') {
         restartForUpdate = false;
         if (!win) openWindow();
-        dialog.showErrorBox('Studio update could not be installed', state.message);
+        dialog.showErrorBox(uiLabel('Studio update could not be installed'), state.message);
       }
       installing = state.phase === 'installing';
     });
@@ -564,41 +623,7 @@ if (!app.requestSingleInstanceLock()) {
     const backgroundCheck = () => { if (updates.preferences.autoDownload) void updates.check(); };
     setTimeout(backgroundCheck, 5000).unref();
     setInterval(backgroundCheck, 6 * 60 * 60 * 1000).unref();
-    Menu.setApplicationMenu(
-      Menu.buildFromTemplate([
-        ...(mac ? [{ role: 'appMenu' }] : []),
-        {
-          label: 'File',
-          submenu: [
-            menuAction('New Tab', 'CmdOrCtrl+T', 'new'),
-            menuAction('New Model', 'CmdOrCtrl+N', 'new'),
-            menuAction('New Project…', undefined, 'createProject'),
-            menuAction('Add Project Folder…', undefined, 'addProject'),
-            menuAction('Choose Workspace Folder…', undefined, 'chooseWorkspace'),
-            menuAction('Open…', 'CmdOrCtrl+O', 'open'),
-            menuAction('Save', 'CmdOrCtrl+S', 'save'),
-            menuAction('Save As…', 'CmdOrCtrl+Shift+S', 'saveAs'),
-            { type: 'separator' },
-            menuAction('Settings…', 'CmdOrCtrl+,', 'settings'),
-            menuAction('Close Tab', 'CmdOrCtrl+W', 'closeTab'),
-            { role: 'close', label: 'Close Window', accelerator: 'CmdOrCtrl+Shift+W' },
-          ],
-        },
-        { role: 'editMenu' },
-        { label: 'View', submenu: [
-          menuAction('Toggle Project Explorer', 'CmdOrCtrl+B', 'toggleExplorer'),
-          menuAction('Toggle Properties and Output', 'CmdOrCtrl+Shift+J', 'toggleResults'),
-        ] },
-        {
-          label: 'Model',
-          submenu: [
-            menuAction('Check Model', 'CmdOrCtrl+Enter', 'check'),
-            menuAction('Show Completions', 'CmdOrCtrl+J', 'suggest'),
-          ],
-        },
-        { role: 'windowMenu' },
-      ]),
-    );
+    installMenu();
     openWindow();
     app.on('activate', () => {
       if (!win) openWindow();

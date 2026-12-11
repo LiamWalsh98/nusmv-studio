@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-labelledby="title">
   <title id="title">NuSMV Studio</title>
   <!-- Circular adaptation of Lucide Workflow. See runtime/licenses/Lucide.txt. -->
-  <rect width="32" height="32" rx="7" fill="#E3EEEA"/>
-  <circle cx="7" cy="9" r="2" fill="#116854"/>
-  <g fill="none" stroke="#116854" stroke-width="2">
+  <rect width="32" height="32" rx="7" fill="#F6E9CB"/>
+  <circle cx="7" cy="9" r="2" fill="#805600"/>
+  <g fill="none" stroke="#805600" stroke-width="2">
     <path d="M7 9H19M23 13v7a3 3 0 0 1-3 3h-7"/>
     <circle cx="23" cy="9" r="4"/>
     <circle cx="9" cy="23" r="4"/>

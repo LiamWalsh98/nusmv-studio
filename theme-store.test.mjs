@@ -11,12 +11,16 @@ test('saving a variation of a custom theme flattens its recipe and preserves the
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const store = new ThemeStore(path.join(dir, '.themes.json'));
   assert.equal(store.read().selected, 'Mojave Amber');
+  assert.equal(store.read().uncMode, true);
+  assert.throws(() => store.change('uncMode', 'false'), /Invalid Unc mode/);
+  store.change('uncMode', false);
   store.change('override', { key: 'background', setting: 'dots' });
   store.change('save', 'First');
   store.change('override', { key: 'glow', setting: false });
   store.change('save', 'Second');
   assert.equal(resolveAppearance(store.change('select', 'First')).glow, true);
   assert.equal(resolveAppearance(store.change('select', 'Second')).background, 'dots');
+  assert.equal(store.read().uncMode, false);
   const before = readFileSync(store.file, 'utf8');
   assert.throws(() => store.change('save', 'first'), /exists/);
   assert.throws(() => store.change('override', { key: 'background', setting: ['dots'] }), /Invalid/);
@@ -34,6 +38,7 @@ test('existing Classic selections and custom themes still resolve after the disp
     version: 1, selected: 'Classic', mode: 'dark', overrides: {},
     custom: [{ name: 'Notebook', base: 'Classic', overrides: { background: 'grid' } }],
   }));
+  assert.equal(store.read().uncMode, true);
   assert.equal(resolveAppearance(store.read()).label, 'Vibecoded-core');
   const custom = resolveAppearance(store.change('select', 'Notebook'));
   assert.equal(custom.label, 'Vibecoded-core');

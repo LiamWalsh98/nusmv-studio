@@ -21,6 +21,8 @@ function updatePreferences(value = {}) {
 
 function validateState(data) {
   if (data?.version !== 1 || !Array.isArray(data.custom)) throw new Error('Unsupported theme file.');
+  const { uncMode = true } = data;
+  if (typeof uncMode !== 'boolean') throw new Error('Invalid Unc mode setting.');
   const custom = [];
   for (const item of data.custom) {
     const name = validateName(item.name, [...presets, ...custom]);
@@ -29,7 +31,7 @@ function validateState(data) {
   }
   if (![...presets, ...custom].some(p => p.name === data.selected)) throw new Error('Unknown theme.');
   if (!['light', 'dark', 'system'].includes(data.mode)) throw new Error('Unknown color mode.');
-  return { version: 1, updates: updatePreferences(data.updates), vim: validateVimOptions(data.vim ?? {}), selected: data.selected, mode: data.mode, overrides: validateOverrides(data.overrides), custom };
+  return { version: 1, uncMode, updates: updatePreferences(data.updates), vim: validateVimOptions(data.vim ?? {}), selected: data.selected, mode: data.mode, overrides: validateOverrides(data.overrides), custom };
 }
 
 export class ThemeStore {
@@ -47,6 +49,10 @@ export class ThemeStore {
   change(action, value) {
     const state = this.read();
     switch (action) {
+      case 'uncMode':
+        if (typeof value !== 'boolean') throw new Error('Invalid Unc mode setting.');
+        state.uncMode = value;
+        break;
       case 'updates':
         state.updates = updatePreferences({ ...state.updates, ...value });
         break;

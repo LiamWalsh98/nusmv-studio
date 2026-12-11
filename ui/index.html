@@ -41,17 +41,12 @@
         <aside class="panel" id="explorer" tabindex="-1" aria-label="Project explorer">
           <section id="workspace-setup" aria-label="Workspace actions" hidden>
             <div class="workspace-welcome">
-              <svg class="workspace-art" viewBox="0 0 180 122" fill="none" aria-hidden="true">
-                <g stroke-linejoin="round" stroke-linecap="round">
-                  <path d="M30 91V35a6 6 0 0 1 6-6h31l9 10h59a6 6 0 0 1 6 6v46z" fill="var(--accent-soft)" stroke="var(--node-stroke)"/>
-                  <g transform="rotate(5 98 59)">
-                    <rect x="56" y="17" width="79" height="77" rx="5" fill="var(--raised)" stroke="var(--border-strong)"/>
-                    <path d="M68 29h20m-20 5h12" stroke="var(--border-strong)"/>
-                    <path d="M78 52h15l10-11h8m-18 11 10 11h8" stroke="var(--accent)" stroke-width="1.7"/>
-                    <g fill="var(--raised)" stroke="var(--accent)" stroke-width="2"><circle cx="74" cy="52" r="4"/><circle cx="115" cy="41" r="4"/><circle cx="115" cy="63" r="4"/></g>
-                  </g>
-                  <path d="M30 96 41 58a6 6 0 0 1 6-4h27l6 7h64a5 5 0 0 1 5 6l-10 31a6 6 0 0 1-6 4H36a6 6 0 0 1-6-6Z" fill="var(--panel)" stroke="var(--accent)" stroke-width="2"/>
-                  <path d="M44 90h22" stroke="var(--node-stroke)" stroke-width="2"/>
+              <svg class="workspace-art" viewBox="2 2 28 28" fill="none" aria-hidden="true">
+                <circle cx="7" cy="9" r="2" fill="currentColor"/>
+                <g stroke="currentColor" stroke-width="2">
+                  <path d="M7 9H19M23 13v7a3 3 0 0 1-3 3h-7"/>
+                  <circle cx="23" cy="9" r="4"/>
+                  <circle cx="9" cy="23" r="4"/>
                 </g>
               </svg>
               <button class="btn is-primary" type="button" id="workspace-primary" data-command="createWorkspace"><span aria-hidden="true" class="icon" style="--icon: url(assets/icons/folder-add.svg)"></span><span></span></button>
@@ -162,7 +157,7 @@
         <label for="check-seconds">Time limit</label>
         <span class="select-field"><select class="field" id="check-seconds"><option value="10">10 seconds</option><option value="30" selected>30 seconds</option><option value="120">2 minutes</option><option value="600">10 minutes</option></select></span>
         <label for="check-memory">Memory budget</label>
-        <span class="select-field"><select class="field" id="check-memory"><option value="512">512 MiB</option><option value="1024" selected>1 GiB</option><option value="2048">2 GiB</option><option value="4096">4 GiB</option></select></span>
+        <span class="select-field"><select class="field" id="check-memory" data-verbatim><option value="512">512 MiB</option><option value="1024" selected>1 GiB</option><option value="2048">2 GiB</option><option value="4096">4 GiB</option></select></span>
         <label id="order-setting" hidden><input type="checkbox" role="switch" id="check-order" checked> Use <span id="order-name"></span> for variable ordering</label>
         <label><input type="checkbox" role="switch" id="check-cone"> Use cone of influence reduction</label>
         <p class="hint" id="cone-hint">Checks variables relevant to each property. Counterexamples may show only those variables.</p>
@@ -199,6 +194,7 @@
           <label>Theme<span class="select-field"><select class="field" id="theme-preset"></select></span></label>
           <fieldset><legend>Color mode</legend><div class="mode-segments" id="theme-mode"></div></fieldset>
           <label class="glow-setting">Node glow<input id="theme-glow" type="checkbox" role="switch"></label>
+          <label class="glow-setting">Unc mode<input id="theme-unc-mode" type="checkbox" role="switch" checked></label>
         </div>
         <div class="appearance-fields appearance-previews">
           <fieldset class="tile-set"><legend>Graph background</legend><div class="theme-tiles" id="theme-background"></div></fieldset>

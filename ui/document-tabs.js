@@ -1,3 +1,5 @@
+import { setLabel, labelAttribute } from './labels.js';
+
 // Keep tab controls mounted while labels and dirty indicators change, so
 // keyboard focus and horizontal scroll survive edits in the active model.
 export function createDocumentTabs(host, { select, close, icon, isDirty, contextMenu }) {
@@ -67,13 +69,16 @@ export function createDocumentTabs(host, { select, close, icon, isDirty, context
       item.classList.toggle('is-dirty', dirty);
       const parent = doc.path && names.get(name) > 1 ? doc.path.split(/[\\/]/).at(-2) : '';
       const caption = parent ? name + ' · ' + parent : name;
-      if (label.textContent !== caption) label.textContent = caption;
-      tab.title = doc.path ?? name;
+      if (doc.name) {
+        if (label.textContent !== caption) label.textContent = caption;
+      } else setLabel(label, caption);
+      labelAttribute(tab, 'title', doc.path ? '' : name, doc.path ?? '');
       tab.setAttribute('aria-selected', String(id === activeId));
-      tab.setAttribute('aria-description', dirty ? 'Unsaved changes' : '');
+      labelAttribute(tab, 'aria-description', dirty ? 'Unsaved changes' : '');
       tab.tabIndex = id === activeId ? 0 : -1;
-      dismiss.setAttribute('aria-label', 'Close ' + caption);
-      dismiss.title = 'Close ' + caption + (dirty ? ' (unsaved changes)' : '');
+      const close = doc.name ? ['Close ', caption] : ['Close ' + caption, ''];
+      labelAttribute(dismiss, 'aria-label', ...close);
+      labelAttribute(dismiss, 'title', ...close, dirty ? ' (unsaved changes)' : '');
     }
     if (activeId && activeId !== shown) {
       const {tab, item} = controls.get(activeId);

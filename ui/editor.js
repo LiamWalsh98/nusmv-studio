@@ -1,3 +1,4 @@
+import { labelText, labelAttribute, setLabel } from './labels.js';
 import { setIconBusy } from 'studio-icon-motion';
 import { connectAppearance } from './appearance.js';
 import { allowsConeReduction } from '../check-options.mjs';
@@ -79,6 +80,7 @@ function h(tag, attributes = {}, ...children) {
   for (const [key, value] of Object.entries(attributes)) {
     if (key === 'class') element.className = value;
     else if (key.startsWith('on')) element.addEventListener(key.slice(2), value);
+    else if (key === 'aria-label' || key === 'labelTitle') labelAttribute(element, key === 'labelTitle' ? 'title' : key, value);
     else element.setAttribute(key, value);
   }
   element.append(...children.filter((child) => child !== null && child !== undefined && child !== false));
@@ -90,7 +92,7 @@ function button(label, onClick, { primary = false, iconName = null } = {}) {
     'button',
     { class: primary ? 'btn is-primary' : 'btn', type: 'button', onclick: onClick },
     iconName ? icon(iconName) : null,
-    label,
+    labelText(label),
   );
 }
 
@@ -341,7 +343,7 @@ async function openDocument(fetchNext) {
 async function confirmDiscard(file) {
   if (!isDirty(file)) return true;
   const dialog = $('confirm-dialog');
-  $('confirm-title').textContent = `Save changes to “${file.name ?? file.untitled}”?`;
+  setLabel($('confirm-title'), ...(file.name ? ['Save changes to “', file.name, '”?'] : ['Save changes to “' + file.untitled + '”?']));
   dialog.returnValue = '';
   dialog.showModal();
   const choice = await new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue), {once: true}));
@@ -383,7 +385,7 @@ editor.onDidChangeModelContent(() => {
 });
 
 editor.onDidChangeCursorPosition(({ position }) => {
-  $('status-cursor').textContent = `Ln ${position.lineNumber}, Col ${position.column}`;
+  setLabel($('status-cursor'), `Ln ${position.lineNumber}, Col ${position.column}`);
 });
 
 function revealLine(line) {
@@ -459,16 +461,19 @@ async function openCheckOptions() {
   const version = model.getAlternativeVersionId();
   const documentId = doc.id;
   const picker = $('check-property');
-  picker.replaceChildren(new Option('All properties', ''));
+  const all = new Option('', '');
+  all.append(labelText('All properties'));
+  picker.replaceChildren(all);
   $('check-seconds').value = String(checkOptions.seconds);
   $('check-memory').value = String(checkOptions.memoryMiB);
   const allowCone = allowsConeReduction(model.getValue());
   $('check-cone').disabled = !allowCone;
   $('check-cone').checked = allowCone && checkOptions.cone;
-  $('cone-hint').textContent = allowCone ? 'Checks variables relevant to each property. Counterexamples may show only those variables.' : 'This model contains COMPUTE. Studio uses the full model to preserve path lengths.';
+  if (allowCone) setLabel($('cone-hint'), 'Checks variables relevant to each property. Counterexamples may show only those variables.');
+  else setLabel($('cone-hint'), 'This model contains ', 'COMPUTE', '. Studio uses the full model to preserve path lengths.');
   $('check-order').checked = checkOptions.useOrder;
   $('order-setting').hidden = true;
-  $('property-status').textContent = 'Reading properties from NuSMV…';
+  setLabel($('property-status'), 'Reading properties from NuSMV…');
   dialog.returnValue = '';
   dialog.showModal();
   let closed = false;
@@ -477,7 +482,7 @@ async function openCheckOptions() {
     studio.cancel('listProperties', documentId);
     if (dialog.returnValue !== 'run') return;
     if (editor.getModel() !== model || model.getAlternativeVersionId() !== version) {
-      notify('The model changed. Choose the property again.');
+      notify(labelText('The model changed. Choose the property again.'));
       return;
     }
     checkOptions = { useOrder: $('check-order').checked, memoryMiB: Number($('check-memory').value), seconds: Number($('check-seconds').value), cone: allowCone ? $('check-cone').checked : checkOptions.cone };
@@ -493,7 +498,7 @@ async function openCheckOptions() {
     $('order-setting').hidden = !order;
     $('order-name').textContent = order ?? '';
     for (const entry of entries) picker.add(new Option(`#${entry.index}  ${entry.formula}`, String(entry.index)));
-    $('property-status').textContent = entries.length ? '' : 'No properties declared.';
+    setLabel($('property-status'), entries.length ? '' : 'No properties declared.');
   } catch (error) {
     if (!closed) $('property-status').textContent = messageOf(error);
   }
@@ -559,8 +564,8 @@ function renderCheck() {
   $('check-options').disabled = running;
   $('run').classList.toggle('is-running', running);
   $('run-icon').style.setProperty('--icon', `url(assets/icons/${running ? 'stop' : 'play'}.svg)`);
-  $('run-label').textContent = running ? 'Stop' : 'Check';
-  $('run').title = running ? 'Stop the running check' : 'Check all specifications';
+  setLabel($('run-label'), running ? 'Stop' : 'Check');
+  labelAttribute($('run'), 'title', running ? 'Stop the running check' : 'Check all specifications');
   $('spec-count').textContent = check.status === 'done' && check.specs.length ? String(check.specs.length) : '';
   renderProperties();
   renderOutput();
@@ -580,7 +585,7 @@ function renderCheckSummary() {
   }
   if (isOutdated()) {
     summary.prepend(
-      h('span', { class: 'outdated', title: 'The model changed after this check ran.' }, icon('warning'), 'Model changed since check'),
+      h('span', { class: 'outdated', labelTitle: 'The model changed after this check ran.' }, icon('warning'), labelText('Model changed since check')),
     );
   }
   renderStatus();
@@ -591,18 +596,18 @@ function renderStatus() {
   status.replaceChildren();
   switch (check.status) {
     case 'idle':
-      status.append(engine.status === 'missing' ? 'NuSMV engine not found' : 'Ready');
+      status.append(labelText(engine.status === 'missing' ? 'NuSMV engine not found' : 'Ready'));
       break;
     case 'running': {
       const seconds = Math.floor((performance.now() - check.startedAt) / 1000);
-      status.append(h('span', { class: 'spinner' }), seconds ? `Checking… ${seconds} s` : 'Checking…');
+      status.append(h('span', { class: 'spinner' }), labelText(seconds ? `Checking… ${seconds} s` : 'Checking…'));
       break;
     }
     case 'cancelled':
-      status.append('Check stopped');
+      status.append(labelText('Check stopped'));
       break;
     case 'failed':
-      status.append('Check failed');
+      status.append(labelText('Check failed'));
       break;
     case 'done': {
       const failed = check.specs.filter((spec) => spec.holds === false).length;
@@ -617,7 +622,7 @@ function renderStatus() {
               ? 'The specification holds'
               : `All ${check.specs.length} specifications hold`
           : 'No specifications checked';
-      status.append(`${verdict} · ${formatSeconds(check.elapsed)}`);
+      status.append(labelText(`${verdict} · ${formatSeconds(check.elapsed)}`));
       break;
     }
   }
@@ -628,7 +633,7 @@ function emptyState({ iconName, tone = '', title, body = null, detail = null, ac
     'div',
     { class: `empty ${tone ? `is-${tone}` : ''}` },
     icon(iconName),
-    h('div', { class: 'empty-text' }, h('strong', {}, title), body ? h('span', {}, body) : null, detail ? h('pre', {}, detail) : null),
+    h('div', { class: 'empty-text' }, h('strong', {}, labelText(title)), body ? h('span', {}, body instanceof Node ? body : labelText(body)) : null, detail ? h('pre', {}, detail) : null),
     actions.length ? h('div', { class: 'empty-actions' }, ...actions) : null,
   );
 }
@@ -658,7 +663,7 @@ function propertiesContent() {
       return emptyState({
         iconName: 'checkmark-circle',
         title: 'No results yet',
-        body: 'Run Check to verify every CTLSPEC, LTLSPEC and INVARSPEC in this model.',
+        body: labelText('Run Check to verify every ', 'CTLSPEC, LTLSPEC', ' and ', 'INVARSPEC', ' in this model.'),
         actions: [button('Check', () => runCheck(), { primary: true, iconName: 'play' })],
       });
     case 'running':
@@ -666,7 +671,7 @@ function propertiesContent() {
         'div',
         { class: 'empty' },
         h('span', { class: 'spinner', style: 'width:18px;height:18px;color:var(--accent)' }),
-        h('div', { class: 'empty-text' }, h('strong', {}, 'Checking the model'), h('span', {}, 'NuSMV is building the state space and evaluating each specification.')),
+        h('div', { class: 'empty-text' }, h('strong', {}, labelText('Checking the model')), h('span', {}, labelText('NuSMV is building the state space and evaluating each specification.'))),
         h('div', { class: 'empty-actions' }, button('Stop', () => stopCheck(), { iconName: 'stop' })),
       );
     case 'cancelled':
@@ -686,7 +691,7 @@ function propertiesContent() {
       });
     case 'done':
       if (check.incomplete) return h('div', {},
-        emptyState({iconName:'warning', tone:'warn', title:'Check incomplete', body:check.incomplete + ' Pending properties have no verdict.',
+        emptyState({iconName:'warning', tone:'warn', title:'Check incomplete', body:labelText('', check.incomplete, ' Pending properties have no verdict.'),
           actions:[button('Check options', openCheckOptions), button('Show output', () => selectTab('output'))]}),
         check.specs.length ? doneContent() : null);
       return doneContent();
@@ -704,9 +709,9 @@ function doneContent() {
           {},
           h(
             'button',
-            { class: 'row', type: 'button', title: 'Go to line', onclick: () => revealLine(error.line) },
+            { class: 'row', type: 'button', labelTitle: 'Go to line', onclick: () => revealLine(error.line) },
             icon('error-circle', 'is-fail'),
-            h('span', { class: 'line-ref' }, `Line ${error.line}`),
+            h('span', { class: 'line-ref' }, labelText(`Line ${error.line}`)),
             h('span', { class: 'message' }, error.message),
           ),
         ),
@@ -719,7 +724,7 @@ function doneContent() {
       iconName: failedRun ? 'error-circle' : 'info',
       tone: failedRun ? 'error' : '',
       title: failedRun ? `NuSMV exited with code ${check.code}` : 'No specifications in this model',
-      body: failedRun ? 'See the Output tab for the full log.' : 'Add a CTLSPEC, LTLSPEC or INVARSPEC and run Check again.',
+      body: failedRun ? 'See the Output tab for the full log.' : labelText('Add a ', 'CTLSPEC, LTLSPEC', ' or ', 'INVARSPEC', ' and run Check again.'),
       actions: [button('Show output', () => selectTab('output'), { iconName: 'terminal' })],
     });
   }
@@ -774,15 +779,15 @@ function traceView(spec) {
         event.currentTarget.focus({preventScroll: true});
         showTrace(spec, visitIndex);
       }},
-      h('span', {class: 'step-id'}, label(stateOrInput)),
+      h('span', {class: 'step-id'}, labelText(label(stateOrInput))),
       records.some(record => record.loop) ? h('span', {class: 'loop-mark'}, icon('arrow-sync'), 'loop starts') : null,
       h('span', {class: 'visit-count'}, count + (count === 1 ? ' value' : ' values')));
     toggle.onclick = () => expandVisit(row, contents.hidden);
     visits.push(h('li', {class: 'step' + (stateOrInput.kind === 'input' ? ' is-input' : '')}, toggle, row, contents));
   }
   return h('div', { class: 'trace' },
-    h('div', { class: 'trace-title' }, `${trace.title || 'Counterexample'} · ${states} state${states === 1 ? '' : 's'}`,
-      h('span', { class: 'trace-scope', hidden: '' }, ' · Showing trace transitions only')),
+    h('div', { class: 'trace-title' }, labelText(trace.title ? '' : 'Counterexample', trace.title, ` · ${states} state${states === 1 ? '' : 's'}`),
+      h('span', { class: 'trace-scope', hidden: '' }, labelText(' · Showing trace transitions only'))),
     h('ol', { class: 'trace-steps' }, ...visits));
 
 }
@@ -801,7 +806,7 @@ function expandVisit(row, open) {
   const previous = steps[previousIndex];
   function section(title, glyph, fields, context = '') {
     return h('section', {class: 'visit-section', 'aria-label': title},
-      h('h4', {}, icon(glyph), title, context ? h('span', {class: 'visit-context'}, context) : null), fields);
+      h('h4', {}, icon(glyph), labelText(title), context ? h('span', {class: 'visit-context'}, labelText(context)) : null), fields);
   }
   const transition = record.kind === 'input' ? record : input;
   if (transition) {
@@ -816,7 +821,7 @@ function expandVisit(row, open) {
 
 function traceFields(assignments, mode = 'values') {
   if (!assignments.length) return h('p', {class: 'unchanged'},
-    mode === 'inputs' ? 'No input changes reported' : 'No changes reported');
+    labelText(mode === 'inputs' ? 'No input changes reported' : 'No changes reported'));
   const root = new Map();
   for (const assignment of assignments) {
     const {name} = assignment;
@@ -841,9 +846,9 @@ function traceFields(assignments, mode = 'values') {
     return list;
   }
   const labels = h('div', {class: 'trace-column-labels'},
-    h('span', {}, mode === 'inputs' ? 'Input' : 'Variable'),
-    mode === 'changes' ? h('span', {}, 'Previous') : null,
-    h('span', {}, mode === 'changes' ? 'Current' : 'Value'));
+    h('span', {}, labelText(mode === 'inputs' ? 'Input' : 'Variable')),
+    mode === 'changes' ? h('span', {}, labelText('Previous')) : null,
+    h('span', {}, labelText(mode === 'changes' ? 'Current' : 'Value')));
   return h('div', {class: 'trace-table' + (mode === 'changes' ? ' shows-changes' : '')}, labels, render(root));
 }
 
@@ -855,7 +860,7 @@ function renderOutput() {
       h(
         'span',
         { class: 'output-meta' },
-        check.status === 'running' ? 'Waiting for NuSMV…' : check.status === 'failed' ? check.message : 'NuSMV output appears here after a check.',
+        check.status === 'failed' ? check.message : labelText(check.status === 'running' ? 'Waiting for NuSMV…' : 'NuSMV output appears here after a check.'),
       ),
     );
     return;
@@ -870,14 +875,14 @@ function renderOutput() {
           : '';
     output.append(tone ? h('span', { class: tone }, line) : line, '\n');
   }
-  output.append(h('span', { class: 'output-meta' }, '\n' + (check.incomplete || `Exit code ${check.code}`) + ' · ' + formatSeconds(check.elapsed)));
+  output.append(h('span', { class: 'output-meta' }, labelText(check.incomplete ? '\n' : `\nExit code ${check.code}`, check.incomplete || '', ' · ' + formatSeconds(check.elapsed))));
 }
 
 const resultsPanel = $('results-panel');
 const resultsToggle = $('toggle-results');
 const shortcutPrefix = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+';
-$('toggle-explorer').title = 'Toggle project explorer (' + shortcutPrefix + 'B)';
-resultsToggle.title = 'Toggle Properties and Output (' + shortcutPrefix + 'Shift+J)';
+labelAttribute($('toggle-explorer'), 'title', 'Toggle project explorer (', shortcutPrefix + 'B', ')');
+labelAttribute(resultsToggle, 'title', 'Toggle Properties and Output (', shortcutPrefix + 'Shift+J', ')');
 function setResultsVisible(visible) {
   if (!visible && resultsPanel.contains(document.activeElement)) editor.focus();
   resultsPanel.hidden = $('split-results').hidden = !visible;
@@ -1005,7 +1010,7 @@ function markTraceRow() {
   if (!traceSelection) return;
   const { spec, index } = traceSelection;
   const occurrence = spec.trace.steps[index];
-  $('trace-position').textContent = (occurrence.kind === 'input' ? 'Input ' : 'State ') + occurrence.id;
+  setLabel($('trace-position'), (occurrence.kind === 'input' ? 'Input ' : 'State ') + occurrence.id);
   $('trace-prev').disabled = adjacentState(spec, index, -1) === null;
   $('trace-next').disabled = adjacentState(spec, index, 1) === null;
   const row = list.querySelector(`button[data-spec="${check.specs.indexOf(spec)}"][data-step="${index}"]`);
@@ -1204,15 +1209,15 @@ function renderGraphChrome() {
     if (status === 'failed') {
       message.append(
         icon(missing ? 'engine' : 'error-circle'),
-        h('strong', {}, missing ? 'NuSMV engine needed' : 'Graph unavailable'),
-        h('p', {}, missing ? 'Install or choose NuSMV in Settings to draw the state graph.' : firstLine(graphState.message)),
+        h('strong', {}, labelText(missing ? 'NuSMV engine needed' : 'Graph unavailable')),
+        h('p', {}, missing ? labelText('Install or choose NuSMV in Settings to draw the state graph.') : firstLine(graphState.message)),
       );
     } else if (status === 'paused') {
-      message.append(h('p', {}, 'Preview paused during verification.'));
+      message.append(h('p', {}, labelText('Preview paused during verification.')));
     } else if (status === 'loading') {
-      message.append(h('span', { class: 'spinner', style: 'width:20px;height:20px;color:var(--accent)' }), h('p', {}, 'Building state graph…'));
+      message.append(h('span', { class: 'spinner', style: 'width:20px;height:20px;color:var(--accent)' }), h('p', {}, labelText('Building state graph…')));
     } else {
-      message.append(icon('flowchart'), h('strong', {}, 'Graph unavailable'), h('p', {}, graph?.note || 'The model has no reachable states.'));
+      message.append(icon('flowchart'), h('strong', {}, labelText('Graph unavailable')), h('p', {}, labelText(graph?.note || 'The model has no reachable states.')));
     }
   }
 
@@ -1256,26 +1261,25 @@ function renderEngine() {
   const chip = $('engine-chip');
   const ready = engine.status === 'ready';
   chip.classList.toggle('is-missing', engine.status === 'missing');
-  $('engine-chip-text').textContent = ready ? `NuSMV ${engine.version || ''}`.trim() : engine.status === 'missing' ? 'No engine' : 'NuSMV…';
+  setLabel($('engine-chip-text'), ready ? `NuSMV ${engine.version || ''}`.trim() : engine.status === 'missing' ? 'No engine' : 'NuSMV…');
 
   $('engine-card').classList.toggle('is-missing', engine.status === 'missing');
-  $('engine-version').textContent = ready
+  setLabel($('engine-version'), ready
     ? `NuSMV ${engine.version || '(unknown version)'}`
     : engine.status === 'missing'
       ? 'No NuSMV engine configured'
-      : 'Looking for NuSMV…';
-  $('engine-path').textContent = ready ? engine.path : engine.status === 'missing' ? 'Install the official build or choose an existing executable.' : '';
+      : 'Looking for NuSMV…');
+  $('engine-path').replaceChildren(ready ? engine.path : labelText(engine.status === 'missing' ? 'Install the official build or choose an existing executable.' : ''));
   $('engine-path').title = ready ? engine.path : '';
 
   const offerInstall = engine.status === 'missing' || engineUpdate?.available;
   $('engine-install').hidden = !offerInstall;
-  $('engine-install-label').textContent =
-    engineUpdate?.available && engineUpdate.version ? `Install NuSMV ${engineUpdate.version}` : 'Install NuSMV';
+  setLabel($('engine-install-label'), engineUpdate?.available && engineUpdate.version ? `Install NuSMV ${engineUpdate.version}` : 'Install NuSMV');
 }
 
 function setNote(id, text, tone = '') {
   const note = $(id);
-  note.textContent = text;
+  note.replaceChildren(tone === 'error' ? text : labelText(text));
   note.className = `note ${tone ? `is-${tone}` : ''}`;
 }
 
@@ -1346,7 +1350,7 @@ $('app-check').onclick = () => studio.appUpdate().catch(updateError);
 $('app-download').onclick = () => studio.downloadAppUpdate().catch(updateError);
 $('app-install').onclick = () => studio.installAppUpdate().catch(updateError);
 $('app-release').onclick = () => studio.openRelease().catch(updateError);
-$('app-version').textContent = 'Studio ' + APP_VERSION;
+setLabel($('app-version'), 'Studio ' + APP_VERSION);
 for (const [id, pref] of [['update-download','autoDownload'], ['update-install','autoInstall']]) {
   $(id).onchange = async event => {
     try { await studio.updatePreferences({ [pref]: event.target.checked }); }
@@ -1541,7 +1545,7 @@ serial(async () => {
   try {
     const restored = await studio.restoreDocuments();
     for (const handle of restored.documents) registerDocument(handle);
-    for (const skipped of restored.unavailable) notify('Could not reopen ' + skipped.path + ': ' + skipped.message);
+    for (const skipped of restored.unavailable) notify(labelText('Could not reopen ', skipped.path, ': ', skipped.message));
     active = documents.get(restored.activeId);
     let external;
     while ((external = await studio.externalDocument())) active = registerDocument(external);
