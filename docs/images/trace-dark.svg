@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 310" width="1080" height="310" role="img" aria-labelledby="title">
+  <title id="title">A CTL counterexample in Quantum Cyan. State 1.2 changes light from red to green. The next state reaches yellow.</title>
+  <defs>
+    <clipPath id="window"><rect x="1" y="1" width="1078" height="308" rx="13"/></clipPath>
+    <pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 .5h4" stroke="#2ecfff" opacity=".08"/></pattern>
+    <radialGradient id="bloom"><stop stop-color="#2ecfff" stop-opacity=".3"/><stop offset="1" stop-color="#2ecfff" stop-opacity="0"/></radialGradient>
+    <marker id="tip" markerWidth="10" markerHeight="9" refX="9" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 10 4.5 0 9Z" fill="#2ecfff"/></marker>
+    <style>
+      text { font-family: -apple-system, "Segoe UI", Arial, sans-serif; font-size: 16px; fill: #d3edf6 }
+      .mono, .code { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 17px }
+      .code { white-space: pre }
+      .small { font-size: 14px } .bold { font-weight: 600 } .cap { font-size: 13px; font-weight: 600; letter-spacing: 1.3px }
+      .paper { fill: #0d171e } .bar { fill: #14232c } .plot { fill: #0f1c24 } .tint { fill: #143443 }
+      .dim { fill: #91b4c3 } .accent { fill: #2ecfff } .keyword { fill: #2ecfff } .variable { fill: #2ecfff } .literal { fill: #2ecfff }
+      .pass { fill: #a3d8a8 } .fail { fill: #ffac9e }
+      .line, .icon, .edge { fill: none; stroke: #30505c; stroke-linejoin: round }
+      .icon { stroke: #91b4c3; stroke-width: 1.7; stroke-linecap: round }
+      .edge { stroke: #2ecfff; stroke-width: 2.3; marker-end: url(#tip) }
+      .node { stroke: #2ecfff; stroke-width: 2.5 }
+    </style>
+  </defs>
+  <g clip-path="url(#window)">
+    <rect x="0" y="0" width="1080" height="310" rx="0" class="paper"/>
+    <rect x="423" y="0" width="657" height="310" rx="0" class="plot"/>
+    <rect x="423" y="0" width="657" height="310" fill="url(#scan)"/>
+    <rect x="0" y="0" width="422" height="47" rx="0" class="bar"/>
+    <path d="M0 47H422M422 0V310" class="line"/>
+    <text x="20" y="30" class="bold" text-anchor="start">CTL Counterexample</text>
+    <text x="396" y="30" class="dim small" text-anchor="end">3 states</text>
+    <path d="M26 74V281" class="line"/>
+    <circle cx="26" cy="75" r="5" class="node paper"/>
+    <path d="M60 70l5 5-5 5" class="icon"/>
+    <text x="81" y="81" class="mono" text-anchor="start">State 1.1</text>
+    <text x="389" y="80" class="small dim" text-anchor="end">1 value</text>
+    <rect x="45" y="96" width="360" height="40" rx="5" class="tint"/>
+    <circle cx="26" cy="116" r="5" class="node accent"/>
+    <path d="M58 113l5 5 5-5" class="icon"/>
+    <text x="81" y="122" class="mono accent bold" text-anchor="start">State 1.2</text>
+    <text x="389" y="121" class="small dim" text-anchor="end">1 value</text>
+    <circle cx="26" cy="279" r="5" class="node paper"/>
+    <path d="M60 274l5 5-5 5" class="icon"/>
+    <text x="81" y="285" class="mono" text-anchor="start">State 1.3</text>
+    <text x="389" y="284" class="small dim" text-anchor="end">1 value</text>
+    <text x="60" y="166" class="bold" text-anchor="start">State changes</text>
+    <text x="60" y="195" class="small dim" text-anchor="start">Variable</text>
+    <text x="60" y="229" class="mono" text-anchor="start">light</text>
+    <text x="208" y="195" class="small dim" text-anchor="start">Previous</text>
+    <text x="208" y="229" class="mono" text-anchor="start">red</text>
+    <text x="317" y="195" class="small dim" text-anchor="start">Current</text>
+    <text x="317" y="229" class="mono accent bold" text-anchor="start">green</text>
+    <path d="M60 205H396M60 242H396" class="line"/>
+    <rect x="666" y="21" width="170" height="36" rx="6" class="bar"/>
+    <rect x="666" y="21" width="170" height="36" rx="6" class="line"/>
+    <path d="M688 33l-6 6 6 6M814 33l6 6-6 6" class="icon"/>
+    <text x="751" y="45" class="mono" text-anchor="middle">State 1.2</text>
+    <path d="M575 160H721" class="edge"/>
+    <path d="M779 160H926" class="edge"/>
+    <circle cx="547" cy="160" r="53" fill="url(#bloom)"/>
+    <circle cx="547" cy="160" r="27" class="node tint"/>
+    <text x="547" y="217" class="mono" text-anchor="middle">light = red</text>
+    <circle cx="751" cy="160" r="53" fill="url(#bloom)"/>
+    <circle cx="751" cy="160" r="27" class="node accent"/>
+    <text x="751" y="217" class="mono accent bold" text-anchor="middle">light = green</text>
+    <circle cx="955" cy="160" r="53" fill="url(#bloom)"/>
+    <circle cx="955" cy="160" r="27" class="node tint"/>
+    <text x="955" y="217" class="mono" text-anchor="middle">light = yellow</text>
+  </g>
+  <rect x="1" y="1" width="1078" height="308" rx="13" class="line"/>
+</svg>
