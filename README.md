@@ -3,8 +3,8 @@
 Edit SMV models, check properties with NuSMV, and step through counterexamples on a state graph. Your models stay on your computer.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/editor-dark.svg">
-  <img src="./docs/images/editor-light.svg" alt="Studio checks a traffic light model. Green is reachable from every state. The claim that the light never turns yellow fails." width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/editor-dark.webp">
+  <img src="./docs/images/editor-light.webp" alt="Studio checks a traffic light model. Green is reachable from every state. The claim that the light never turns yellow fails." width="100%">
 </picture>
 
 ## Install
@@ -27,8 +27,8 @@ Edit SMV models, check properties with NuSMV, and step through counterexamples o
 In the traffic light example, state 1.2 changes the light from red to green. One step later, yellow disproves `AG light != yellow`.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/trace-dark.svg">
-  <img src="./docs/images/trace-light.svg" alt="The counterexample walker highlights green between red and yellow. State changes shows the previous and current values of light." width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/trace-dark.webp">
+  <img src="./docs/images/trace-light.webp" alt="The counterexample walker highlights green between red and yellow. State changes shows the previous and current values of light." width="100%">
 </picture>
 
 [User guide](docs/user-guide.md) · [Build from source](docs/build.md)
