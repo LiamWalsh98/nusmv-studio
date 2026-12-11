@@ -1,0 +1,9 @@
+node_modules/
+dist/
+release/
+.DS_Store
+ui/jiggicons/
+ui/assets/icons/*.svg
+
+# Keep local NuSMV models out of Git. Tests create synthetic models in temporary directories.
+*.[sS][mM][vV]

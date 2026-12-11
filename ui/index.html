@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self'">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark light">
+    <title>NuSMV Studio</title>
+    <link rel="stylesheet" href="editor.css">
+    <script defer src="editor.js"></script>
+  </head>
+  <body>
+    <div class="app">
+      <header class="titlebar">
+        <div class="workspace-tools" role="group" aria-label="Workspace">
+          <button class="tool" type="button" id="toggle-explorer" aria-label="Toggle project explorer" title="Toggle project explorer" aria-expanded="true" aria-controls="explorer"><span class="icon" style="--icon: url(assets/icons/panel-left.svg)"></span></button>
+          <div class="panel-actions">
+            <button class="tool is-small" data-command="createProject" aria-label="New project" title="New project"><span class="icon" style="--icon: url(assets/icons/folder-add.svg)"></span></button>
+            <button class="tool is-small" data-command="addProject" aria-label="Add existing folder" title="Add existing folder"><span class="icon" style="--icon: url(assets/icons/folder-open.svg)"></span></button>
+            <button class="tool is-small" id="refresh-projects" aria-label="Refresh file tree" title="Refresh file tree"><span class="icon" style="--icon: url(assets/icons/arrow-sync.svg)"></span></button>
+          </div>
+        </div>
+        <div class="toolbar" role="toolbar" aria-label="File">
+          <button class="tool" type="button" data-command="new" title="New model" aria-label="New model"><span class="icon" style="--icon: url(assets/icons/document-add.svg)"></span></button>
+          <button class="tool" type="button" data-command="open" title="Open model…" aria-label="Open model"><span class="icon" style="--icon: url(assets/icons/folder-open.svg)"></span></button>
+          <button class="tool" type="button" data-command="save" title="Save" aria-label="Save"><span class="icon" style="--icon: url(assets/icons/save.svg)"></span></button>
+          <button class="tool" type="button" data-command="saveAs" title="Save as…" aria-label="Save as"><span class="icon" style="--icon: url(assets/icons/save-edit.svg)"></span></button>
+        </div>
+        <span class="spacer"></span>
+        <button class="engine-chip" type="button" id="engine-chip" data-command="settings" title="NuSMV engine settings">
+          <span class="icon" style="--icon: url(assets/icons/engine.svg)"></span><span id="engine-chip-text">NuSMV</span>
+        </button>
+        <button class="run" type="button" id="run">
+          <span class="icon" id="run-icon" style="--icon: url(assets/icons/play.svg)"></span><span id="run-label">Check</span>
+        </button>
+        <button class="tool" type="button" id="check-options" aria-label="Check options" title="Choose property, time limit and reduction"><span class="icon" style="--icon: url(assets/icons/chevron-right.svg); transform: rotate(90deg)"></span></button>
+        <button class="tool" type="button" data-command="settings" title="Settings" aria-label="Settings"><span class="icon" style="--icon: url(assets/icons/settings.svg)"></span></button>
+      </header>
+
+      <div class="workspace-layout">
+        <aside class="panel" id="explorer" tabindex="-1" aria-label="Project explorer">
+          <section id="workspace-setup" aria-label="Workspace actions" hidden>
+            <div class="workspace-welcome">
+              <svg class="workspace-art" viewBox="0 0 180 122" fill="none" aria-hidden="true">
+                <g stroke-linejoin="round" stroke-linecap="round">
+                  <path d="M30 91V35a6 6 0 0 1 6-6h31l9 10h59a6 6 0 0 1 6 6v46z" fill="var(--accent-soft)" stroke="var(--node-stroke)"/>
+                  <g transform="rotate(5 98 59)">
+                    <rect x="56" y="17" width="79" height="77" rx="5" fill="var(--raised)" stroke="var(--border-strong)"/>
+                    <path d="M68 29h20m-20 5h12" stroke="var(--border-strong)"/>
+                    <path d="M78 52h15l10-11h8m-18 11 10 11h8" stroke="var(--accent)" stroke-width="1.7"/>
+                    <g fill="var(--raised)" stroke="var(--accent)" stroke-width="2"><circle cx="74" cy="52" r="4"/><circle cx="115" cy="41" r="4"/><circle cx="115" cy="63" r="4"/></g>
+                  </g>
+                  <path d="M30 96 41 58a6 6 0 0 1 6-4h27l6 7h64a5 5 0 0 1 5 6l-10 31a6 6 0 0 1-6 4H36a6 6 0 0 1-6-6Z" fill="var(--panel)" stroke="var(--accent)" stroke-width="2"/>
+                  <path d="M44 90h22" stroke="var(--node-stroke)" stroke-width="2"/>
+                </g>
+              </svg>
+              <button class="btn is-primary" type="button" id="workspace-primary" data-command="createWorkspace"><span aria-hidden="true" class="icon" style="--icon: url(assets/icons/folder-add.svg)"></span><span></span></button>
+              <button class="btn" type="button" id="workspace-secondary" data-command="openWorkspace"><span aria-hidden="true" class="icon" style="--icon: url(assets/icons/folder-open.svg)"></span><span></span></button>
+            </div>
+          </section>
+          <nav id="project-tree" aria-label="Project files"></nav>
+        </aside>
+        <div class="splitter" id="split-explorer" role="separator" aria-orientation="vertical" aria-label="Resize project explorer" aria-controls="explorer" tabindex="0"></div>
+      <main class="workbench" id="workbench">
+        <section class="editor-area" aria-label="Model source">
+          <div class="document-tab-bar">
+            <div id="document-tabs" role="tablist" aria-label="Open models"></div>
+            <button class="tool is-small new-tab" type="button" data-command="new" aria-label="New tab" title="New tab"><span class="icon" style="--icon: url(assets/icons/add.svg)"></span></button>
+          </div>
+          <div id="source-panel" role="tabpanel"><div class="editor-host" id="editor"></div></div>
+        </section>
+
+        <div class="splitter" id="split-side" role="separator" aria-orientation="vertical" aria-label="Resize state graph" tabindex="0"></div>
+
+        <section class="panel graph-panel" tabindex="-1" aria-label="Model visualization">
+          <header class="panel-head">
+            <h2 id="graph-heading">State graph</h2>
+            <span class="spinner" id="graph-spinner" role="status" aria-label="Updating graph" hidden></span>
+            <div class="panel-actions">
+              <button class="tool is-small" type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out"><span class="icon" style="--icon: url(assets/icons/zoom-out.svg)"></span></button>
+              <button class="tool is-small" type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in"><span class="icon" style="--icon: url(assets/icons/zoom-in.svg)"></span></button>
+              <button class="tool is-small" type="button" id="zoom-fit" title="Fit to view" aria-label="Fit to view"><span class="icon" style="--icon: url(assets/icons/zoom-fit.svg)"></span></button>
+            </div>
+          </header>
+          <div class="graph-stage" id="graph-stage">
+            <div class="graph-tools">
+              <button class="tool" type="button" id="graph-overview" aria-label="Back to graph overview" title="Back to graph overview (Escape)" disabled><span class="icon" style="--icon: url(assets/icons/arrow-step-out.svg)"></span></button>
+              <button class="tool" type="button" id="graph-back" aria-label="Back in graph history" title="Back in graph history (Ctrl+Z)" disabled><span class="icon" style="--icon: url(assets/icons/chevron-left.svg)"></span></button>
+              <button class="tool" type="button" id="graph-forward" aria-label="Forward in graph history" title="Forward in graph history (Ctrl+Shift+Z)" disabled><span class="icon" style="--icon: url(assets/icons/chevron-right.svg)"></span></button>
+              <button class="tool" type="button" id="graph-warning" aria-label="Graph diagnostic" aria-describedby="graph-warning-text" hidden><span class="icon" style="--icon: url(assets/icons/warning.svg)"></span></button>
+              <span id="graph-warning-text" role="tooltip"></span>
+            </div>
+            <div class="trace-nav" id="trace-nav" role="group" aria-label="Counterexample navigation" tabindex="-1" hidden>
+              <button type="button" class="tool" id="trace-prev" aria-label="Previous counterexample state" title="Previous state"><span class="icon" style="--icon: url(assets/icons/chevron-left.svg)"></span></button>
+              <span id="trace-position" aria-live="polite"></span>
+              <button type="button" class="tool" id="trace-next" aria-label="Next counterexample state" title="Next state"><span class="icon" style="--icon: url(assets/icons/chevron-right.svg)"></span></button>
+            </div>
+            <div class="graph-message" id="graph-message" hidden></div>
+          </div>
+          <div class="splitter" id="split-inspector" role="separator" aria-label="Resize state inspector" aria-controls="state-inspector" aria-orientation="horizontal" tabindex="0"></div>
+          <section id="state-inspector" class="state-inspector" aria-label="State inspector" hidden>
+            <section class="inspect-section" aria-label="Incoming">
+              <h3 title="Incoming"><span class="icon" style="--icon: url(assets/icons/arrow-enter.svg)"></span><span class="inspect-label">Incoming</span><span class="inspect-count"></span></h3>
+              <div id="state-incoming" class="state-content" role="region" aria-label="Incoming" tabindex="0"></div>
+            </section>
+            <div class="splitter inspector-column-divider" id="split-incoming" role="separator" aria-orientation="vertical" aria-label="Resize incoming column" aria-controls="state-incoming" tabindex="0"></div>
+            <section class="inspect-section" aria-label="Outgoing">
+              <h3 title="Outgoing"><span class="icon" style="--icon: url(assets/icons/arrow-exit.svg)"></span><span class="inspect-label">Outgoing</span><span class="inspect-count"></span></h3>
+              <div id="state-outgoing" class="state-content" role="region" aria-label="Outgoing" tabindex="0"></div>
+            </section>
+            <div class="splitter inspector-column-divider" id="split-values" role="separator" aria-orientation="vertical" aria-label="Resize values column" aria-controls="state-values" tabindex="0"></div>
+            <section class="inspect-section" aria-label="Values">
+              <h3 title="Values"><span class="icon" style="--icon: url(assets/icons/braces-variable.svg)"></span><span class="inspect-label">Values</span><span class="inspect-count"></span></h3>
+              <div id="state-values" class="state-content" role="region" aria-label="Values" tabindex="0"></div>
+            </section>
+          </section>
+        </section>
+
+        <div class="splitter" id="split-results" role="separator" aria-orientation="horizontal" aria-label="Resize results" tabindex="0"></div>
+
+        <section class="panel results-panel" id="results-panel" aria-label="Checker results">
+          <header class="panel-head">
+            <div class="tabs" role="tablist" aria-label="Results">
+              <button class="tab" type="button" role="tab" id="tab-properties" aria-controls="view-properties" aria-selected="true">
+                <span class="icon" style="--icon: url(assets/icons/checkmark-circle.svg)"></span>Properties<span class="count" id="spec-count"></span>
+              </button>
+              <button class="tab" type="button" role="tab" id="tab-output" aria-controls="view-output" aria-selected="false" tabindex="-1">
+                <span class="icon" style="--icon: url(assets/icons/terminal.svg)"></span>Output
+              </button>
+            </div>
+            <div class="summary" id="summary"></div>
+          </header>
+          <div class="results-body">
+            <div class="view" role="tabpanel" id="view-properties" aria-labelledby="tab-properties"></div>
+            <div class="view" role="tabpanel" id="view-output" aria-labelledby="tab-output" hidden><pre class="output" id="output"></pre></div>
+          </div>
+        </section>
+
+        <div class="statusbar" role="group" aria-label="Editor status">
+          <button class="tool" id="toggle-results" type="button" data-command="toggleResults" aria-label="Toggle Properties and Output" aria-controls="results-panel" aria-expanded="true"><span class="icon" style="--icon: url(assets/icons/panel-bottom.svg)"></span></button>
+          <span id="vim-status" aria-label="Vim status" hidden></span>
+          <span class="status-check" id="status-check" role="status"></span>
+          <span class="spacer"></span>
+          <span id="status-cursor">Ln 1, Col 1</span>
+          <span class="status-detail">Spaces: 2</span>
+          <span class="status-detail">NuSMV</span>
+        </div>
+      </main>
+      </div>
+    </div>
+
+    <dialog class="alert" id="restart-studio" aria-labelledby="restart-title">
+      <h2 id="restart-title">Reopen NuSMV Studio</h2>
+      <p>The installed interface and the running application are different versions. Quit Studio completely, then reopen it to load the update.</p>
+    </dialog>
+    <dialog class="alert" id="check-dialog" aria-labelledby="check-title">
+      <form method="dialog">
+        <h2 id="check-title">Check options</h2>
+        <label for="check-property">Property</label>
+        <span class="select-field"><select class="field" id="check-property"></select></span>
+        <p class="hint" id="property-status" role="status"></p>
+        <label for="check-seconds">Time limit</label>
+        <span class="select-field"><select class="field" id="check-seconds"><option value="10">10 seconds</option><option value="30" selected>30 seconds</option><option value="120">2 minutes</option><option value="600">10 minutes</option></select></span>
+        <label for="check-memory">Memory budget</label>
+        <span class="select-field"><select class="field" id="check-memory"><option value="512">512 MiB</option><option value="1024" selected>1 GiB</option><option value="2048">2 GiB</option><option value="4096">4 GiB</option></select></span>
+        <label id="order-setting" hidden><input type="checkbox" role="switch" id="check-order" checked> Use <span id="order-name"></span> for variable ordering</label>
+        <label><input type="checkbox" role="switch" id="check-cone"> Use cone of influence reduction</label>
+        <p class="hint" id="cone-hint">Checks variables relevant to each property. Counterexamples may show only those variables.</p>
+        <div class="dialog-actions"><button type="button" id="close-check-options" class="btn">Cancel</button><button class="btn is-primary" value="run">Run check</button></div>
+      </form>
+    </dialog>
+    <dialog class="alert" id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+      <form method="dialog">
+        <span class="icon alert-icon" style="--icon: url(assets/icons/warning.svg)"></span>
+        <h2 id="confirm-title">Save changes?</h2>
+        <p id="confirm-body">Your changes will be lost if you don’t save them.</p>
+        <div class="dialog-actions">
+          <button class="btn is-quiet" value="discard">Don’t Save</button>
+          <span class="spacer"></span>
+          <button class="btn" value="cancel">Cancel</button>
+          <button class="btn is-primary" value="save" autofocus>Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="sheet" id="settings-dialog" aria-labelledby="settings-title">
+      <form class="sheet-head" method="dialog">
+        <h2 id="settings-title">Settings</h2>
+        <button class="tool" value="close" aria-label="Close settings"><span class="icon" style="--icon: url(assets/icons/dismiss.svg)"></span></button>
+      </form>
+
+      <section class="setting-group" aria-labelledby="appearance-heading">
+        <div class="appearance-heading">
+          <h3 id="appearance-heading"><span class="icon" aria-hidden="true" style="--icon: url(assets/icons/palette.svg)"></span>Appearance</h3>
+          <p class="note" id="theme-status" role="status"></p>
+          <button class="btn" type="button" id="theme-reset" disabled><span class="icon" aria-hidden="true" style="--icon: url(assets/icons/arrow-reset.svg)"></span>Reset overrides</button>
+        </div>
+        <div class="appearance-fields">
+          <label>Theme<span class="select-field"><select class="field" id="theme-preset"></select></span></label>
+          <fieldset><legend>Color mode</legend><div class="mode-segments" id="theme-mode"></div></fieldset>
+          <label class="glow-setting">Node glow<input id="theme-glow" type="checkbox" role="switch"></label>
+        </div>
+        <div class="appearance-fields appearance-previews">
+          <fieldset class="tile-set"><legend>Graph background</legend><div class="theme-tiles" id="theme-background"></div></fieldset>
+          <fieldset class="tile-set"><legend>Button style</legend><div class="theme-tiles" id="theme-buttons"></div></fieldset>
+        </div>
+        <div class="theme-customization">
+          <form id="theme-save" class="theme-save">
+            <input class="field" id="theme-name" aria-label="Custom theme name" placeholder="Custom theme name" maxlength="64" required>
+            <button class="btn" type="submit">Save as theme</button>
+          </form>
+          <div class="accent-setting"><label for="theme-accent">Accent color</label><div class="accent-row"><input class="swatch-button" type="color" id="theme-accent"><button class="btn" type="button" id="theme-accent-reset">Use preset</button></div></div>
+        </div>
+      </section>
+
+      <div class="settings-details">
+        <section class="setting-group" aria-labelledby="engine-heading">
+          <div class="setting-heading">
+            <h3 id="engine-heading"><span class="icon" aria-hidden="true" style="--icon: url(assets/icons/engine.svg)"></span>NuSMV engine</h3>
+            <button class="btn is-primary" type="button" id="engine-install" hidden><span class="icon" style="--icon: url(assets/icons/arrow-down-to-line.svg)"></span><span id="engine-install-label">Install NuSMV</span></button>
+          </div>
+          <div class="engine-card" id="engine-card">
+            <span class="engine-version" id="engine-version">Looking for NuSMV…</span>
+            <span class="engine-path" id="engine-path"></span>
+          </div>
+          <div class="actions">
+            <button class="btn" type="button" id="engine-choose"><span class="icon" style="--icon: url(assets/icons/folder-open.svg)"></span>Choose binary…</button>
+            <button class="btn" type="button" id="engine-check"><span class="icon" style="--icon: url(assets/icons/arrow-sync.svg)"></span>Check for update</button>
+          </div>
+          <p class="note" id="engine-note" role="status"></p>
+        </section>
+
+        <section class="setting-group" aria-labelledby="app-heading">
+          <div class="setting-heading">
+            <h3 id="app-heading"><span class="icon" aria-hidden="true" style="--icon: url(assets/icons/arrow-sync.svg)"></span>Updates <span class="version" id="app-version"></span></h3>
+            <button class="btn" type="button" id="app-release" hidden><span class="icon" aria-hidden="true" style="--icon: url(assets/icons/open.svg)"></span>View release</button>
+          </div>
+          <label><input type="checkbox" role="switch" id="update-download"> Automatically download app updates</label>
+          <label><input type="checkbox" role="switch" id="update-install"> Install downloaded updates when Studio quits</label>
+          <div class="actions">
+            <button class="btn" type="button" id="app-check"><span class="icon" aria-hidden="true" style="--icon: url(assets/icons/arrow-sync.svg)"></span>Check for updates</button>
+            <span class="update-action-slot">
+              <button class="btn is-primary" type="button" id="app-download" hidden><span class="icon" aria-hidden="true" style="--icon: url(assets/icons/arrow-down-to-line.svg)"></span>Download update</button>
+              <button class="btn is-primary" type="button" id="app-install" hidden>Restart and install</button>
+            </span>
+          </div>
+          <p class="note" id="app-note" role="status"></p>
+        </section>
+
+        <section class="setting-group" aria-labelledby="editing-heading">
+          <h3 id="editing-heading"><span class="icon" aria-hidden="true" style="--icon: url(assets/icons/keyboard.svg)"></span>Editing</h3>
+          <label><input id="vim-enabled" type="checkbox" role="switch"> Vim keybindings</label>
+        </section>
+      </div>
+    </dialog>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+  </body>
+</html>

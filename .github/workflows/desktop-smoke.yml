@@ -1,0 +1,111 @@
+name: Desktop smoke tests
+on:
+  workflow_dispatch:
+  push:
+    tags: ['desktop-test-*']
+permissions:
+  contents: read
+jobs:
+  renderer:
+    if: github.event_name == 'push' && github.event.repository.private
+    runs-on: ubuntu-latest
+    # GitHub requires push access to read unpublished release assets.
+    permissions:
+      contents: write
+    steps:
+      - name: Read the renderer from the private draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p studio-renderer.tar.gz -p studio-renderer.sha256
+          sha256sum -c studio-renderer.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: studio-test-renderer
+          path: studio-renderer.tar.gz
+          retention-days: 1
+  desktop:
+    needs: renderer
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.renderer.result == 'success') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            app: release/NuSMV Studio-linux-x64/NuSMV Studio
+          - os: windows-2025
+            app: release/NuSMV Studio-win32-x64/NuSMV Studio.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      STUDIO_APP: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Download and probe the official engine
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync } from 'node:fs';
+          import path from 'node:path';
+          import { EngineManager } from './engine.mjs';
+          const engine = new EngineManager(process.env.RUNNER_TEMP);
+          await engine.install();
+          const found = await engine.status();
+          if (!found.path || !found.version) throw Error('Installed engine could not start.');
+          console.log('NuSMV', found.version);
+          appendFileSync(process.env.GITHUB_PATH, path.dirname(found.path) + '\n');
+          appendFileSync(process.env.GITHUB_ENV, 'NUSMV=' + found.path + '\n');
+          JS
+      - name: Install BSD tar for POSIX archive fixtures
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libarchive-tools
+      - run: npm test
+      - name: Build the renderer from source
+        if: github.event_name == 'workflow_dispatch'
+        run: npm run build
+        env:
+          JIGGICONS_LICENSE_KEY: ${{ secrets.JIGGICONS_LICENSE_KEY }}
+      - uses: actions/download-artifact@v8
+        if: github.event_name == 'push'
+        with:
+          name: studio-test-renderer
+          path: ${{ runner.temp }}
+      - name: Unpack compiled renderer
+        if: github.event_name == 'push'
+        run: |
+          mkdir -p dist
+          tar -xzf - -C dist < "$RUNNER_TEMP/studio-renderer.tar.gz"
+      - run: node scripts/package.mjs
+      - name: Configure the packaged Linux sandbox
+        if: runner.os == 'Linux'
+        run: |
+          sandbox="$(dirname "$STUDIO_APP")/chrome-sandbox"
+          sudo chown root:root "$sandbox"
+          sudo chmod 4755 "$sandbox"
+      - name: Exercise the packaged editor
+        run: |
+          display=()
+          if [[ "$RUNNER_OS" == Linux ]]; then display=(xvfb-run -a); fi
+          "${display[@]}" node scripts/navigation-smoke.mjs "$STUDIO_APP"
+      - name: Run the model checker and graph in the packaged app
+        run: |
+          display=()
+          if [[ "$RUNNER_OS" == Linux ]]; then display=(xvfb-run -a); fi
+          "${display[@]}" node scripts/smoke.mjs "$STUDIO_APP"
+      - name: Exercise the project explorer and workspace restore
+        run: |
+          display=()
+          if [[ "$RUNNER_OS" == Linux ]]; then display=(xvfb-run -a -s '-screen 0 1600x1000x24'); fi
+          "${display[@]}" node scripts/workspace-smoke.mjs "$STUDIO_APP"

@@ -1,0 +1,4 @@
+The Apple Silicon build includes GNU MP 6.3.0, distributed under LGPL-3.0-or-later.
+Source: https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz
+Build recipe: gmp.rb in this directory.
+The shared library in runtime/darwin-arm64 can be replaced with an ABI-compatible build.

@@ -1,0 +1,10 @@
+--- cm_adapter.ts
++++ cm_adapter.ts
+@@ -208,6 +208,7 @@
+       skipOnlyShiftCheck = true;
+       key = "Esc";
+       break;
++    case KeyCode.Tab:
+     case KeyCode.Space:
+       skipOnlyShiftCheck = true;
+       break;

@@ -1,0 +1,65 @@
+Index: keymap_vim.ts
+===================================================================
+--- keymap_vim.ts
++++ keymap_vim.ts
+@@ -878,2 +878,5 @@
++  { keys: "zH", type: "action", action: "scrollHalfWidth", actionArgs: { direction: -1 }, context: "normal" },
++  { keys: "zL", type: "action", action: "scrollHalfWidth", actionArgs: { direction: 1 }, context: "normal" },
+ ];
+ var defaultKeymapLength = defaultKeymap.length;
++var builtinKeymap = defaultKeymap.slice();
+@@ -1555,4 +1558,5 @@
+     findKey: function (cm, key, origin) {
+       var vim = maybeInitVimState(cm);
++      const keymap = origin === "noremap" ? builtinKeymap : defaultKeymap;
+       function handleMacroRecording() {
+         var macroModeState = vimGlobalState.macroModeState;
+@@ -1593,5 +1597,13 @@
+           key = match[0];
+           keys = keys.substring(match.index + key.length);
+-          vimApi.handleKey(cm, key, "mapping");
++          const handled = vimApi.handleKey(cm, key, command.nonRecursive || origin === "noremap" ? "noremap" : "mapping");
++          if (!handled && vim.insertMode) {
++            const text = key.length === 1 ? key : { "<Space>": " ", "<CR>": "\n", "<Tab>": "\t" }[key];
++            if (text) cm.editor.trigger("vim", "type", { text });
++            else {
++              const motion = { "<Left>": "cursorLeft", "<Right>": "cursorRight", "<Up>": "cursorUp", "<Down>": "cursorDown", "<Home>": "cursorHome", "<End>": "cursorEnd", "<BS>": "deleteLeft", "<Del>": "deleteRight" }[key];
++              if (motion) cm.editor.trigger("vim", motion, {});
++            }
++          }
+         }
+       }
+@@ -1605,5 +1617,5 @@
+         var match = commandDispatcher.matchCommand(
+           keys,
+-          defaultKeymap,
++          keymap,
+           vim.inputState,
+           "insert"
+@@ -1614,5 +1626,5 @@
+           var thisMatch = commandDispatcher.matchCommand(
+             keys,
+-            defaultKeymap,
++            keymap,
+             vim.inputState,
+             "insert"
+@@ -1683,5 +1695,5 @@
+         var match = commandDispatcher.matchCommand(
+           mainKey,
+-          defaultKeymap,
++          keymap,
+           vim.inputState,
+           context
+@@ -1727,5 +1739,7 @@
+             try {
+               if (command.type == "keyToKey") {
+-                doKeyToKey(command.toKeys);
++                if ((cm.mappingDepth || 0) >= 64) throw Error("Recursive Vim mapping");
++                cm.mappingDepth = (cm.mappingDepth || 0) + 1;
++                try { doKeyToKey(command.toKeys); } finally { cm.mappingDepth--; }
+               } else {
+                 commandDispatcher.processCommand(cm, vim, command);
+@@ -6093,2 +6107,3 @@
+     set: function (cm, params) {
++      if (cm && cm.studioSetOptions && cm.studioSetOptions(params)) return;
+       var setArgs = params.args;

@@ -1,0 +1,19 @@
+Jiggicons licence
+=================
+
+The full terms are on the Jiggicons website, under Terms. In short:
+
+You may use the icons in unlimited personal and commercial projects,
+including work for clients, and change them however you like. No credit is
+required.
+
+You may not sell, share or give away the icons as icons (on their own or as a
+set, pack, font, library, plugin or template whose main value is the icons),
+put them in a product that lets others download or extract them, use them in
+a logo or trademark, or claim you made them.
+
+A personal licence covers one person. A team needs one for each person who
+works with the icons.
+
+Copyright (c) 2026 Adrian Abelarde. All rights reserved
+except as licensed above.

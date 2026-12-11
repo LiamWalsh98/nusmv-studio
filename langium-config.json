@@ -1,0 +1,5 @@
+{
+  "projectName": "NuSMV",
+  "languages": [{ "id": "nusmv", "grammar": "language/nusmv.langium", "fileExtensions": [".smv"] }],
+  "out": "language/generated"
+}

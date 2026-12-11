@@ -1,0 +1,92 @@
+{
+  "name": "nusmv-studio",
+  "productName": "NuSMV Studio",
+  "description": "Desktop NuSMV model editor, transition graph and model checker",
+  "version": "0.2.47",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && node scripts/start.mjs",
+    "package": "npm run build && node scripts/package.mjs",
+    "test": "node --test *.test.mjs",
+    "install:mac": "node scripts/install-mac.mjs",
+    "package:release": "npm run build && electron-builder --publish never"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "diff": "8.0.4",
+    "electron": "^45.6.2",
+    "electron-builder": "26.18.0",
+    "esbuild": "^0.28.2",
+    "jiggicons": "0.1.3",
+    "langium": "4.2.4",
+    "monaco-editor": "^0.58.0",
+    "monaco-vim": "0.4.4",
+    "playwright-core": "^1.65.2",
+    "vscode-languageserver": "9.0.1",
+    "vscode-languageserver-types": "3.17.5"
+  },
+  "overrides": {
+    "dompurify": "3.5.1",
+    "electron-builder": {
+      "tar": "8.1.6"
+    }
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11",
+    "fflate": "0.8.4",
+    "luaparse": "0.3.1",
+    "tar-stream": "3.1.7",
+    "xz-decompress": "0.2.3"
+  },
+  "build": {
+    "appId": "studio.nusmv.editor",
+    "directories": {
+      "output": "release/distribution"
+    },
+    "asar": false,
+    "files": [
+      "*.mjs",
+      "!*.test.mjs",
+      "preload.cjs",
+      "dist/**/*",
+      "runtime/**/*"
+    ],
+    "mac": {
+      "target": [
+        "zip"
+      ],
+      "icon": "assets/icon.icns",
+      "extendInfo": {
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "NuSMV model",
+            "CFBundleTypeRole": "Editor",
+            "CFBundleTypeExtensions": [
+              "smv"
+            ],
+            "LSHandlerRank": "Alternate"
+          }
+        ]
+      }
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Development"
+    },
+    "artifactName": "NuSMV-Studio-${version}-${arch}.${ext}",
+    "publish": {
+      "provider": "generic",
+      "url": "https://github.com/LiamWalsh98/nusmv-studio/releases/latest/download/"
+    }
+  }
+}

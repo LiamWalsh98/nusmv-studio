@@ -1,0 +1,601 @@
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeTheme,
+  shell,
+} from 'electron';
+import {
+  mkdir,
+  readFile,
+  writeFile,
+  stat,
+  realpath,
+  rename,
+  rm,
+  chmod,
+} from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { homedir } from 'node:os';
+import { readVimMappings } from './vim-config.mjs';
+import electronUpdater from 'electron-updater';
+import { StudioUpdates } from './app-updates.mjs';
+import { ThemeStore } from './theme-store.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Workspace, contains } from './workspace.mjs';
+import { EngineManager } from './engine.mjs';
+import { runModel } from './checker.mjs';
+
+const root = fileURLToPath(new URL('.', import.meta.url));
+const page = path.join(root, 'dist/ui/index.html');
+const mac = process.platform === 'darwin';
+const releases = 'https://github.com/LiamWalsh98/nusmv-studio/releases';
+const filters = [
+  { name: 'NuSMV models', extensions: ['smv'] },
+  { name: 'All files', extensions: ['*'] },
+];
+let win, engine, workspace, activeId, dirty = false;
+let documents = new Map();
+const running = new Map();
+const modelArgs = args => args.filter(arg => !arg.startsWith('-') && /\.smv$/i.test(arg));
+const externalFiles = modelArgs(process.argv.slice(1)).map(file => path.resolve(file));
+function queueFile(file) {
+  externalFiles.push(file);
+  if (!win && app.isReady() && engine) openWindow();
+  else if (win) win.webContents.send('command', 'externalOpen');
+}
+app.on('open-file', (event, file) => {
+  event.preventDefault();
+  queueFile(file);
+});
+
+function trusted(event) {
+  return (
+    win &&
+    !win.isDestroyed() &&
+    event.sender === win.webContents &&
+    event.senderFrame === win.webContents.mainFrame &&
+    event.senderFrame.url === pathToFileURL(page).href
+  );
+}
+function handle(name, action) {
+  ipcMain.handle(name, (event, ...args) => {
+    if (!trusted(event)) throw new Error('Unknown application window.');
+    return action(...args);
+  });
+}
+function setDirty(value) {
+  dirty = value;
+  const currentFile = documents.get(activeId)?.path;
+  if (mac) win.setDocumentEdited(value);
+  win.setTitle(
+    (value ? '• ' : '') +
+      (currentFile ? path.basename(currentFile) + ' — ' : '') +
+      'NuSMV Studio',
+  );
+}
+function menuAction(label, accelerator, command) {
+  return {
+    label,
+    accelerator,
+    click: () => win?.webContents.send('command', command),
+  };
+}
+function openWindow() {
+  win = new BrowserWindow({
+    width: 1440,
+    height: 920,
+    minWidth: 850,
+    minHeight: 600,
+    title: 'NuSMV Studio',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: mac ? true : { height: 52, color: '#00000000' },
+    ...(mac ? { trafficLightPosition: { x: 16, y: 19 } } : { autoHideMenuBar: true }),
+    backgroundColor: '#141818',
+    webPreferences: {
+      preload: path.join(root, 'preload.cjs'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  let vimControlKeys = '';
+  const navigation = (event, keys) => {
+    if (trusted(event) && typeof keys === 'string') vimControlKeys = keys;
+  };
+  let graphFocused = false;
+  const graphFocus = (event, focused) => {
+    if (trusted(event)) graphFocused = focused === true;
+  };
+  ipcMain.on('graphFocus', graphFocus);
+  win.once('closed', () => ipcMain.removeListener('graphFocus', graphFocus));
+  ipcMain.on('vimNavigation', navigation);
+  win.once('closed', () => ipcMain.removeListener('vimNavigation', navigation));
+  win.webContents.on('before-input-event', (_, input) => {
+    // Ctrl-W is also the native Close Tab accelerator on Windows and Linux.
+    const graphShortcut = graphFocused && (input.control || input.meta) && !input.alt && input.key.toLowerCase() === 'z';
+    const vimShortcut = !mac && input.control && !input.alt && !input.meta && !input.shift &&
+      input.key.length === 1 && vimControlKeys.includes(input.key.toLowerCase());
+    win.webContents.setIgnoreMenuShortcuts(graphShortcut || vimShortcut);
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
+  win.on('close', (event) => {
+    if (
+      dirty &&
+      dialog.showMessageBoxSync(win, {
+        type: 'warning',
+        message: 'Discard unsaved changes in open tabs?',
+        buttons: ['Keep editing', 'Discard'],
+        defaultId: 0,
+        cancelId: 0,
+      }) === 0
+    ) {
+      restartForUpdate = false;
+      event.preventDefault();
+    }
+  });
+  win.on('closed', () => {
+    for (const controller of running.values()) controller.abort();
+    win = null;
+    documents = new Map();
+    activeId = null;
+    dirty = false;
+  });
+  win.loadFile(page);
+}
+
+const appearance = new ThemeStore(path.join(homedir(), '.nusmv-studio-themes.json'));
+function syncMode(settings) {
+  if (nativeTheme.themeSource !== settings.mode) nativeTheme.themeSource = settings.mode;
+  return settings;
+}
+handle('readAppearance', () => syncMode(appearance.read()));
+handle('changeAppearance', (action, value) => syncMode(appearance.change(action, value)));
+handle('readVimMappings', () => readVimMappings());
+handle('appVersion', () => app.getVersion());
+handle('workspace', () => ({
+  folder: workspace.folder,
+  needsLocation: workspace.state.folder === null,
+  activeFile: workspace.state.activeFile,
+  projects: workspace.state.projects.map((project) => ({
+    path: project,
+    name: path.basename(project) || project,
+  })),
+}));
+// Only expose commands belonging to this surface. Resolve paths against an
+// open document or registered project before offering filesystem actions.
+handle('contextMenu', async (surface, context = {}) => {
+  const owner = win;
+  let file;
+  if (surface === 'tab') file = requireDocument(context.id).path;
+  if (surface === 'entry') file = await workspace.resolve(context.project, context.relative);
+  if (owner.isDestroyed()) return null;
+  return new Promise(resolve => {
+    const action = (label, id, enabled = true) => ({label, enabled, click: () => resolve(id)});
+    const separator = {type: 'separator'};
+    const fileActions = file ? [
+      {label: 'Copy Path', click: () => clipboard.writeText(file)},
+      {label: mac ? 'Reveal in Finder' : process.platform === 'win32' ? 'Show in File Explorer' : 'Show in File Manager',
+        click: () => shell.showItemInFolder(file)},
+    ] : [];
+    let items;
+    switch (surface) {
+      case 'graphField':
+        items = [action('Go to Declaration', 'declaration')];
+        break;
+      case 'editor':
+        items = [action('Go to Definition', 'editor.action.revealDefinition', !!context.symbol),
+          action('Go to Declaration', 'editor.action.revealDeclaration', !!context.symbol), separator,
+          action('Undo', 'undo', context.undo), action('Redo', 'redo', context.redo), separator,
+          {role:'cut'}, {role:'copy'}, {role:'paste'}, separator, action('Select All', 'selectAll'),
+          action('Change All Occurrences', 'occurrences')];
+        break;
+      case 'workspace':
+        items = [action('New Project…', 'createProject'), action('Add Existing Folder…', 'addProject')];
+        break;
+      case 'entry':
+        items = context.directory ? [action('New Model Here', 'newFile')] : [action('Open', 'open')];
+        items.push(separator, ...fileActions);
+        if (!context.relative) items.push(separator, action('Remove from Workspace', 'removeProject'));
+        break;
+      case 'tab':
+        items = [action('Close Tab', 'close'), ...(file ? [separator, ...fileActions] : [])];
+        break;
+      case 'editable':
+        items = [{role:'cut'}, {role:'copy'}, {role:'paste'}, separator, {role:'selectAll'}];
+        break;
+      case 'selection':
+        items = [{role:'copy'}];
+        break;
+      default: throw Error('Unknown context menu.');
+    }
+    const menu = Menu.buildFromTemplate(items);
+    menu.popup({window: owner, callback: () => setImmediate(() => resolve(null))});
+  });
+});
+handle('setWorkspaceFolder', async mode => {
+  if (mode === 'create') {
+    const picked = await dialog.showSaveDialog(win, {
+      title: 'Create a new workspace', buttonLabel: 'Create workspace',
+      nameFieldLabel: 'Workspace name:', defaultPath: workspace.defaultFolder,
+      properties: ['createDirectory'],
+    });
+    if (picked.canceled) return false;
+    const folder = path.join(path.dirname(picked.filePath), path.basename(picked.filePath).trim().replace(/\s+/g, '-'));
+    await mkdir(folder, {recursive: true});
+    await workspace.setFolder(folder);
+  } else {
+    const open = mode === 'open';
+    const picked = await dialog.showOpenDialog(win, {
+      title: open ? 'Open existing workspace' : 'Choose workspace folder',
+      buttonLabel: open ? 'Open workspace' : 'Use workspace folder',
+      defaultPath: workspace.folder,
+      properties: open ? ['openDirectory'] : ['openDirectory', 'createDirectory'],
+    });
+    if (picked.canceled) return false;
+    const folder = picked.filePaths[0];
+    if (open) await workspace.add(folder);
+    await workspace.setFolder(folder);
+  }
+  return true;
+});
+handle('addProject', async () => {
+  const result = await dialog.showOpenDialog(win, {
+    title: 'Add an existing project folder',
+    properties: ['openDirectory'],
+  });
+  return result.canceled ? null : workspace.add(result.filePaths[0]);
+});
+handle('createProject', async () => {
+  // Older sessions used this default before it had a first-launch setup step.
+  if (workspace.state.folder === workspace.defaultFolder)
+    await mkdir(workspace.folder, { recursive: true });
+  const picked = await dialog.showSaveDialog(win, {
+    title: 'Create a project folder',
+    nameFieldLabel: 'Project name:',
+    buttonLabel: 'Create project',
+    defaultPath: path.join(workspace.folder, 'New-project'),
+    properties: ['createDirectory'],
+  });
+  if (picked.canceled) return null;
+  const project = await workspace.create(picked.filePath);
+  const active = documents.get(activeId);
+  if (active && !active.path) active.folder = project;
+  return project;
+});
+handle('removeProject', (project) => workspace.remove(project));
+handle('listFolder', async (project, relative) =>
+  (await workspace.list(project, relative)).map((entry) => {
+    const file = path.join(project, entry.relative);
+    return {
+      ...entry,
+      path: file,
+      activeAncestor: Boolean(
+        entry.directory &&
+        workspace.state.activeFile &&
+        contains(file, workspace.state.activeFile),
+      ),
+    };
+  }),
+);
+// Serialize file dialogs and session mutations, including opens delivered by Finder.
+let documentQueue = Promise.resolve();
+function documentCommand(name, action) {
+  handle(name, (...args) => {
+    const owner = win;
+    const result = documentQueue.then(() => {
+      if (owner !== win) throw new Error('This window was closed.');
+      return action(...args);
+    });
+    documentQueue = result.catch(() => {});
+    return result;
+  });
+}
+function requireDocument(id) {
+  const doc = documents.get(id);
+  if (!doc) throw new Error('This document is no longer open.');
+  return doc;
+}
+function syncSession() {
+  const file = documents.get(activeId)?.path ?? null;
+  workspace.setOpenDocuments([...documents.values()].map(doc => doc.path).filter(Boolean), file);
+  if (mac) win.setRepresentedFilename(file ?? '');
+  setDirty(dirty);
+}
+function metadata(doc) {
+  return { id: doc.id, path: doc.path, name: doc.path ? path.basename(doc.path) : null };
+}
+function opened(doc) {
+  requireDocument(doc.id);
+  activeId = doc.id;
+  syncSession();
+  return { ...metadata(doc), text: doc.text };
+}
+
+documentCommand('openProjectFile', async (project, relative) => {
+  const session = documents;
+  const file = await workspace.resolve(project, relative);
+  return opened(await readDocument(file, session));
+});
+documentCommand('restoreDocuments', async () => {
+  const owner = win;
+  let selected = documents.get(activeId);
+  let last;
+  const unavailable = [];
+  for (const file of workspace.state.openFiles) {
+    try {
+      const doc = await readDocument(file);
+      if (file === workspace.state.activeFile) selected = doc;
+      last = doc;
+    } catch (error) {
+      if (owner !== win) throw error;
+      unavailable.push({ path: file, message: error.message });
+    }
+  }
+  activeId = (selected ?? last)?.id ?? null;
+  syncSession();
+  return {
+    documents: [...documents.values()].map(doc => ({ ...metadata(doc), text: doc.text })),
+    activeId,
+    unavailable,
+  };
+});
+documentCommand('open', async () => {
+  const session = documents;
+  const picked = await dialog.showOpenDialog(win, { filters, properties: ['openFile'] });
+  return picked.canceled ? null : opened(await readDocument(picked.filePaths[0], session));
+});
+documentCommand('externalDocument', async () => {
+  const file = externalFiles.shift();
+  return file ? opened(await readDocument(file)) : null;
+});
+async function readDocument(file, session = documents) {
+  const target = await realpath(file);
+  const existing = [...session.values()].find(doc => doc.path === target);
+  if (existing) return existing;
+  const info = await stat(target);
+  if (!info.isFile()) throw new Error('Choose a regular text file.');
+  if (info.size > 16 * 1024 * 1024)
+    throw new Error('Choose a model smaller than 16 MiB.');
+  const bytes = await readFile(target);
+  if (bytes.includes(0))
+    throw new Error('Choose a text file. This file contains binary data.');
+  let text;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    throw new Error('Choose a UTF-8 text file.');
+  }
+  if (session !== documents) throw new Error('This window was closed.');
+  const doc = { id: randomUUID(), path: target, text };
+  session.set(doc.id, doc);
+  return doc;
+}
+documentCommand('newDocument', async (project, relative = '') => {
+  const session = documents;
+  const active = documents.get(activeId);
+  const folder = project ? await workspace.resolve(project, relative)
+    : active?.path ? path.dirname(active.path) : active?.folder;
+  const doc = { id: randomUUID(), path: null, folder, text: 'MODULE main\n' };
+  session.set(doc.id, doc);
+  return opened(doc);
+});
+documentCommand('activateDocument', id => {
+  requireDocument(id);
+  if (id !== activeId) {
+    activeId = id;
+    syncSession();
+  }
+});
+documentCommand('closeDocument', id => {
+  if (!documents.has(id)) return activeId;
+  const ids = [...documents.keys()];
+  const index = ids.indexOf(id);
+  documents.delete(id);
+  if (id === activeId) activeId = ids[index + 1] ?? ids[index - 1] ?? null;
+  for (const kind of ['graph', 'check', 'listProperties']) running.get(id + ':' + kind)?.abort();
+  syncSession();
+  return activeId;
+});
+documentCommand('save', async (id, text, saveAs) => {
+  if (typeof text !== 'string') throw new Error('Invalid document.');
+  const doc = requireDocument(id);
+  let file = doc.path;
+  if (!file || saveAs) {
+    const picked = await dialog.showSaveDialog(win, {
+      defaultPath: file || path.join(doc.folder || workspace.state.projects[0] || app.getPath('documents'), 'model.smv'),
+      filters,
+    });
+    if (picked.canceled) return null;
+    file = picked.filePath;
+  }
+  const target = await realpath(file).catch(async error => {
+    if (error.code !== 'ENOENT') throw error;
+    return path.join(await realpath(path.dirname(file)), path.basename(file));
+  });
+  if ([...documents.values()].some(other => other.id !== id && other.path === target))
+    throw new Error('This file is open in another tab. Choose a different file or save from its tab.');
+  const temporary = target + '.' + randomUUID() + '.tmp';
+  try {
+    const original = await stat(target).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    await writeFile(temporary, text, { flag: 'wx', mode: 0o600 });
+    if (original) await chmod(temporary, original.mode & 0o777);
+    await rename(temporary, target);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+  doc.path = target;
+  doc.text = text;
+  if (documents.has(id)) syncSession();
+  return metadata(doc);
+});
+ipcMain.on('dirty', (event, value) => {
+  if (trusted(event)) setDirty(value === true);
+});
+async function adjacentOrderFile(file) {
+  if (!file || path.extname(file).toLowerCase() !== '.smv') return null;
+  const order = file.slice(0, -4) + '.ord';
+  try {
+    return (await stat(order)).isFile() ? order : null;
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+for (const kind of ['graph', 'check', 'listProperties']) {
+  handle(kind, async (text, optionsOrId, checkId) => {
+    const id = kind === 'check' ? checkId : optionsOrId;
+    const doc = requireDocument(id);
+    const mode = kind === 'check' ? optionsOrId : undefined;
+    const key = id + ':' + kind;
+    running.get(key)?.abort();
+    if (kind === 'check') running.get(id + ':graph')?.abort();
+    if (kind === 'graph' && running.get(id + ':check')?.signal.aborted === false)
+      throw new Error('Preview paused during verification.');
+    const controller = new AbortController();
+    running.set(key, controller);
+    try {
+      const order =
+        kind === 'listProperties' ||
+        (kind === 'check' && mode?.useOrder !== false)
+          ? await adjacentOrderFile(doc.path)
+          : null;
+      const result = await runModel(
+        (await engine.status()).path,
+        text,
+        kind === 'graph',
+        controller.signal,
+        kind === 'listProperties' ? 'properties' : mode,
+        order,
+      );
+      if (kind === 'listProperties')
+        return { properties: result, order: order && path.basename(order) };
+      return result;
+    } finally {
+      if (running.get(key) === controller) running.delete(key);
+    }
+  });
+}
+handle('cancel', (kind, id) => {
+  running.get(id + ':' + kind)?.abort();
+});
+handle('engine', () => engine.status());
+handle('chooseEngine', async () => {
+  const picked = await dialog.showOpenDialog(win, {
+    title: 'Select NuSMV executable',
+    properties: ['openFile'],
+  });
+  return picked.canceled ? null : engine.choose(picked.filePaths[0]);
+});
+handle('engineUpdate', () => engine.update());
+handle('installEngine', () => engine.install());
+let updates, restartForUpdate = false;
+handle('updateStatus', () => updates.state);
+handle('appUpdate', () => updates.check());
+handle('downloadAppUpdate', () => updates.download());
+handle('updatePreferences', patch => {
+  const settings = appearance.change('updates', patch);
+  updates.configure(settings.updates);
+  return updates.state;
+});
+handle('installAppUpdate', () => {
+  if (updates.state.phase !== 'ready') throw Error('Download an update first.');
+  if (dirty) throw Error('Save or close edited tabs before restarting to install.');
+  restartForUpdate = true;
+  app.quit();
+});
+handle('openRelease', () => shell.openExternal(releases));
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', (_, args, cwd) => {
+    for (const file of modelArgs(args.slice(1))) queueFile(path.resolve(cwd, file));
+    if (!win) return openWindow();
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+  app.whenReady().then(() => {
+    if (mac && process.arch === 'arm64') {
+      const libs = path.join(root, 'runtime', 'darwin-' + process.arch);
+      process.env.DYLD_LIBRARY_PATH = [libs, process.env.DYLD_LIBRARY_PATH]
+        .filter(Boolean)
+        .join(':');
+    }
+    workspace = new Workspace(
+      app.getPath('userData'),
+      path.join(app.getPath('home'), 'Projects', 'NuSMV'),
+    );
+    engine = new EngineManager(app.getPath('userData'));
+    const updater = electronUpdater.autoUpdater;
+    let preferences;
+    try { preferences = appearance.read().updates; }
+    catch { preferences = { autoDownload: false, autoInstall: false }; }
+    let installing = false;
+    updates = new StudioUpdates(updater, preferences, state => {
+      win?.webContents.send('update-status', state);
+      if (installing && state.phase === 'error') {
+        restartForUpdate = false;
+        if (!win) openWindow();
+        dialog.showErrorBox('Studio update could not be installed', state.message);
+      }
+      installing = state.phase === 'installing';
+    });
+    // The old per-repository credential is no longer used.
+    rm(path.join(app.getPath('userData'), 'release-credential'), { force: true }).catch(console.warn);
+    app.on('will-quit', event => updates.installOnQuit(event, restartForUpdate));
+    const backgroundCheck = () => { if (updates.preferences.autoDownload) void updates.check(); };
+    setTimeout(backgroundCheck, 5000).unref();
+    setInterval(backgroundCheck, 6 * 60 * 60 * 1000).unref();
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        ...(mac ? [{ role: 'appMenu' }] : []),
+        {
+          label: 'File',
+          submenu: [
+            menuAction('New Tab', 'CmdOrCtrl+T', 'new'),
+            menuAction('New Model', 'CmdOrCtrl+N', 'new'),
+            menuAction('New Project…', undefined, 'createProject'),
+            menuAction('Add Project Folder…', undefined, 'addProject'),
+            menuAction('Choose Workspace Folder…', undefined, 'chooseWorkspace'),
+            menuAction('Open…', 'CmdOrCtrl+O', 'open'),
+            menuAction('Save', 'CmdOrCtrl+S', 'save'),
+            menuAction('Save As…', 'CmdOrCtrl+Shift+S', 'saveAs'),
+            { type: 'separator' },
+            menuAction('Settings…', 'CmdOrCtrl+,', 'settings'),
+            menuAction('Close Tab', 'CmdOrCtrl+W', 'closeTab'),
+            { role: 'close', label: 'Close Window', accelerator: 'CmdOrCtrl+Shift+W' },
+          ],
+        },
+        { role: 'editMenu' },
+        { label: 'View', submenu: [
+          menuAction('Toggle Project Explorer', 'CmdOrCtrl+B', 'toggleExplorer'),
+          menuAction('Toggle Properties and Output', 'CmdOrCtrl+Shift+J', 'toggleResults'),
+        ] },
+        {
+          label: 'Model',
+          submenu: [
+            menuAction('Check Model', 'CmdOrCtrl+Enter', 'check'),
+            menuAction('Show Completions', 'CmdOrCtrl+J', 'suggest'),
+          ],
+        },
+        { role: 'windowMenu' },
+      ]),
+    );
+    openWindow();
+    app.on('activate', () => {
+      if (!win) openWindow();
+    });
+    app.on('window-all-closed', () => {
+      if (!mac) app.quit();
+    });
+  });
+}

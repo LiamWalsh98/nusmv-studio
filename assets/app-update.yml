@@ -1,0 +1,3 @@
+provider: generic
+url: https://github.com/LiamWalsh98/nusmv-studio/releases/latest/download/
+updaterCacheDirName: nusmv-studio-updater
