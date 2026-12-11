@@ -1,11 +1,11 @@
 // Bind only Studio copy. Alternating arguments are literal text, then verbatim
 // data (a filename, model identifier, shortcut, etc.), then literal text again.
-let uncMode = true;
+let nonchalance = false;
 const textLabels = new WeakMap();
 const attributeLabels = new WeakMap();
 
 function format(parts) {
-  return parts.map((part, index) => uncMode || index % 2 ? part : part.toLowerCase()).join('');
+  return parts.map((part, index) => nonchalance && index % 2 === 0 ? part.toLowerCase() : part).join('');
 }
 
 export function labelText(...parts) {
@@ -36,10 +36,10 @@ export function registerStaticLabels() {
   }
 }
 
-export function setUncMode(enabled) {
-  if (uncMode === enabled) return;
-  uncMode = enabled;
-  document.documentElement.toggleAttribute('data-lowercase', !enabled);
+export function setNonchalance(enabled) {
+  if (nonchalance === enabled) return;
+  nonchalance = enabled;
+  document.documentElement.toggleAttribute('data-lowercase', enabled);
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode: node => node.id === 'editor' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
   });

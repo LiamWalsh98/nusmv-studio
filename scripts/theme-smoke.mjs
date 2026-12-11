@@ -197,9 +197,9 @@ try {
   assert.equal(await page.locator('html').getAttribute('data-background'), 'dots');
   await page.locator('#theme-preset').selectOption('Evening shift');
   await page.waitForFunction(() => document.documentElement.dataset.background === 'contours');
-  const unc = page.locator('#theme-unc-mode');
-  assert.equal(await unc.isChecked(), true);
-  await unc.uncheck();
+  const nonchalance = () => page.getByRole('switch', { name: 'nonchalance', exact: true });
+  assert.equal(await nonchalance().isChecked(), false);
+  await nonchalance().check();
   await page.locator('html[data-lowercase]').waitFor();
   async function checkLowercase() {
     assert.equal(await page.locator('#settings-title').textContent(), 'settings');
@@ -215,12 +215,13 @@ try {
     assert.ok(await page.locator('#editor .view-line').first().textContent().then(line => line.includes('MODULE')));
   }
   await checkLowercase();
-  assert.equal(JSON.parse(await readFile(dotfile)).uncMode, false);
+  assert.equal(JSON.parse(await readFile(dotfile)).nonchalance, true);
   await app.close();
   app = null;
   await launch();
   await checkLowercase();
-  await page.locator('#theme-unc-mode').check();
+  assert.equal(await nonchalance().isChecked(), true);
+  await nonchalance().uncheck();
   await page.locator('html:not([data-lowercase])').waitFor();
   assert.equal(await page.locator('#settings-title').textContent(), 'Settings');
   assert.equal(await page.locator('#theme-preset option').first().textContent(), 'Mojave Amber');

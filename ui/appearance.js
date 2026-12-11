@@ -1,4 +1,4 @@
-import { labelText, labelAttribute, registerStaticLabels, setUncMode } from './labels.js';
+import { labelText, labelAttribute, registerStaticLabels, setNonchalance } from './labels.js';
 import { backgrounds, buttonStyles, defaultAppearance, presets, resolveAppearance } from '../theme-options.mjs';
 import { editorTheme } from './editor-theme.js';
 
@@ -9,7 +9,7 @@ export async function loadAppearance() {
   registerStaticLabels();
   try { state = await window.studio.readAppearance(); }
   catch (error) { readError = error; }
-  setUncMode(state.uncMode);
+  setNonchalance(state.nonchalance);
 }
 
 const root = document.documentElement;
@@ -119,8 +119,8 @@ export function connectAppearance(monaco, notify) {
   buildChoices('background', backgrounds);
   buildChoices('buttons', buttonStyles);
   function render() {
-    setUncMode(state.uncMode);
-    $('unc-mode').checked = state.uncMode;
+    setNonchalance(state.nonchalance);
+    $('nonchalance').checked = state.nonchalance;
     const { accent, theme } = applyAppearance(monaco);
     const groups = [['Built-in themes', presets], ['My themes', state.custom]];
     $('preset').replaceChildren(...groups.filter(([, list]) => list.length).map(([label, list]) => {
@@ -150,7 +150,7 @@ export function connectAppearance(monaco, notify) {
     } catch (error) { $('status').textContent = error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
     render();
   }
-  $('unc-mode').onchange = event => change('uncMode', event.target.checked);
+  $('nonchalance').onchange = event => change('nonchalance', event.target.checked);
   $('preset').onchange = event => change('select', event.target.value);
   $('mode').onchange = event => change('mode', event.target.value);
   for (const key of ['background','buttons','glow','accent']) $(key).onchange = event => {

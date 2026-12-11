@@ -79,6 +79,6 @@ Use `:set rnu` for relative line numbers and `:set nornu` to turn them off. Stud
 
 In **Settings → Appearance**, select a theme. Choose **System** to follow your computer's light or dark appearance. You can change the graph background, buttons, node glow, and accent color. Select **Save as theme** to keep your changes. **Reset overrides** restores the preset.
 
-Turn off **Unc mode** to show Studio labels in lowercase. File names, model text, and custom theme names keep their capitalization.
+Turn on **nonchalance** to show Studio labels in lowercase. The switch is off by default. File names, model text, and custom theme names keep their capitalization.
 
 **Settings → Updates** checks the public Studio release feed. For private releases, download the installer from [GitHub Releases](https://github.com/LiamWalsh98/nusmv-studio/releases). The NuSMV engine has a separate update control in **Settings**.

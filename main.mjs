@@ -34,8 +34,8 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 const page = path.join(root, 'dist/ui/index.html');
 const mac = process.platform === 'darwin';
 const releases = 'https://github.com/LiamWalsh98/nusmv-studio/releases';
-let uncMode = true;
-const uiLabel = text => uncMode ? text : text.toLowerCase();
+let nonchalance = false;
+const uiLabel = text => nonchalance ? text.toLowerCase() : text;
 const filters = () => [
   { name: uiLabel('NuSMV models'), extensions: ['smv'] },
   { name: uiLabel('All files'), extensions: ['*'] },
@@ -89,7 +89,7 @@ function menuAction(label, accelerator, command) {
 }
 function studioMenu(template) {
   const menu = Menu.buildFromTemplate(template);
-  if (!uncMode) {
+  if (nonchalance) {
     const lower = items => {
       for (const item of items) {
         if (item.label) item.label = uiLabel(item.label);
@@ -211,8 +211,8 @@ function openWindow() {
 
 const appearance = new ThemeStore(path.join(homedir(), '.nusmv-studio-themes.json'));
 function syncMode(settings) {
-  if (uncMode !== settings.uncMode) {
-    uncMode = settings.uncMode;
+  if (nonchalance !== settings.nonchalance) {
+    nonchalance = settings.nonchalance;
     if (win && !win.isDestroyed()) {
       installMenu();
       setDirty(dirty);
