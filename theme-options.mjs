@@ -13,13 +13,15 @@ function preset(name, background, buttons, light, dark, phosphor = false) {
   return { name, background, buttons, light, dark, phosphor, glow: phosphor };
 }
 
-export const defaultTheme = 'Classic';
-export const presets = [
-  preset('Classic', 'dots', 'classic',
+// Keep the stored preset name so existing selections and custom theme bases still resolve.
+const classic = preset('Classic', 'dots', 'classic',
     palette('fbfcfc f1f2f2 bfe6dc 676e6c 4a5250 18211f 0c1110 050707',
             '814479 ab5607 865313 963748 006a63 205d94 7234c9 526128', 'eff2f2 0d8a72 fbfcfc'),
     palette('141818 1d2121 2b5a50 858b8a a6acab dde5e3 edf1f0 f8faf9',
-            'e9b5e5 f2a66b f1c783 ffac98 76d8c4 99caff c3a1f5 b1cf8d', '1a2020 38c2a4 141818')),
+            'e9b5e5 f2a66b f1c783 ffac98 76d8c4 99caff c3a1f5 b1cf8d', '1a2020 38c2a4 141818'));
+
+export const defaultTheme = 'Mojave Amber';
+export const presets = [
   preset('Mojave Amber', 'scanlines', 'outline',
     palette('fff5de f7ecd5 e1d5be 7a674f 67533a 463017 24190c 0f0a05',
             'a03a50 a95017 76377f 596a27 146d65 345c86 805600 6d3929', 'eee0bd ffb642 f6e9cb'),
@@ -40,6 +42,7 @@ export const presets = [
             '984b69 96562d 75612e 536c3c 74558f 395d86 246a68 694337', 'dceee9 c0ffff e1f0ed'),
     palette('101a1c 192425 384f50 808e8e a4b3b2 e0f1ef eff8f7 f8fcfc',
             'e6abc1 e8b28e ebd69b b4d49a cbb5e2 abc7e7 8de4d7 c79e91', '1a292c c0ffff 142022'), true),
+  { ...classic, label: 'Vibecoded-core' },
   preset('Riso Press', 'dots', 'print',
     palette('fffaed f5f1e8 ebc6c9 596a9e 465995 253d85 132045 080d1c',
             '6739aa b34917 82620b 347434 00776b 234fa1 b21e58 763341', 'f3e9e6 a91a51 f8eddc'),

@@ -88,7 +88,10 @@
 [data-buttons="outline"] { --button-shadow: inset 0 0 0 1px currentColor; }
 [data-buttons="inset"] { --button-shadow: inset 0 0 0 2px var(--panel), inset 0 0 0 3px currentColor; }
 [data-buttons="raised"] { --button-shadow: inset 0 1px 0 #ffffff60, 0 1px 2px #0003; }
-[data-buttons="print"] { --button-shadow: 2px 2px 0 var(--border-strong); }
+[data-buttons="print"] {
+  --button-shadow: inset 0 0 0 1px currentColor,
+                   2px 2px 0 var(--border-strong);
+}
 :root[data-buttons]:not([data-buttons="classic"]) :is(.tool,.btn,.run,.engine-chip,.theme-choice,.swatch-button,.select-field select) {
   border-radius: var(--button-radius);
   box-shadow: var(--button-shadow);

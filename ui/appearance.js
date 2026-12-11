@@ -121,7 +121,7 @@ export function connectAppearance(monaco, notify) {
     $('preset').replaceChildren(...groups.filter(([, list]) => list.length).map(([label, list]) => {
       const group = document.createElement('optgroup');
       group.label = label;
-      group.append(...list.map(item => new Option(item.name, item.name)));
+      group.append(...list.map(item => new Option(item.label ?? item.name, item.name)));
       return group;
     }));
     $('preset').value = state.selected;

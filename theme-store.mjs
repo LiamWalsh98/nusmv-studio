@@ -70,7 +70,8 @@ export class ThemeStore {
         state.overrides = {};
         break;
       case 'save': {
-        const name = validateName(value, [...presets, ...state.custom]);
+        const labels = presets.map(preset => ({ name: preset.label ?? preset.name }));
+        const name = validateName(value, [...labels, ...state.custom]);
         const parent = state.custom.find(p => p.name === state.selected);
         state.custom.push({ name, base: resolveAppearance(state).base, overrides: { ...parent?.overrides, ...state.overrides } });
         state.selected = name;

@@ -105,12 +105,13 @@ try {
     if (width === 1440) assert.ok(geometry.lowerRows === 1 && geometry.height === geometry.viewport);
     console.log('Settings at ' + width + ' × ' + height, geometry);
   }
-  assert.equal(await page.locator('#theme-preset option').first().textContent(), 'Classic');
+  assert.deepEqual((await page.locator('#theme-preset optgroup').first().locator('option').allTextContents()).slice(0, 5),
+    ['Mojave Amber', 'Vault Green', 'Quantum Cyan', 'Sierra Mist', 'Vibecoded-core']);
   assert.equal(await page.locator('#theme-preset').inputValue(), defaultTheme);
   assert.equal(await page.getByRole('radio').count(), 18);
   assert.equal(await page.locator('#engine-card .icon').count(), 0);
   assert.equal(await page.locator('#theme-background .pattern[data-background="contours"]').evaluate(el => getComputedStyle(el,'::before').maskImage.includes('contours')), true);
-  assert.equal(await page.locator('html').getAttribute('data-background'), 'dots');
+  assert.equal(await page.locator('html').getAttribute('data-background'), 'scanlines');
   const reset = page.locator('#theme-reset');
   const appearanceBounds = () => reset.evaluate(button => {
     const group = button.closest('section');
@@ -162,6 +163,13 @@ try {
     }
     const shadowed = ['raised', 'inset', 'outline', 'print'].includes(style);
     assert.ok(surfaces.every(surface => (surface.shadow !== 'none') === shadowed), style);
+    if (style === 'print') {
+      for (const control of ['#toggle-explorer', '#refresh-projects', '#engine-chip']) {
+        const shadow = await page.locator(control).evaluate(el => getComputedStyle(el).boxShadow);
+        assert.match(shadow, /0px 0px 0px 1px inset/, control + ' has a full perimeter');
+        assert.match(shadow, /2px 2px 0px 0px/, control + ' keeps its offset shadow');
+      }
+    }
   }
   await select('buttons', 'raised', 'buttons');
   await select('glow', 'false', 'glow');

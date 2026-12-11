@@ -10,8 +10,7 @@ test('saving a variation of a custom theme flattens its recipe and preserves the
   const dir = mkdtempSync(path.join(os.tmpdir(), 'nusmv-themes-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const store = new ThemeStore(path.join(dir, '.themes.json'));
-  assert.equal(store.read().selected, 'Classic');
-  store.change('select', 'Mojave Amber');
+  assert.equal(store.read().selected, 'Mojave Amber');
   store.change('override', { key: 'background', setting: 'dots' });
   store.change('save', 'First');
   store.change('override', { key: 'glow', setting: false });
@@ -25,6 +24,21 @@ test('saving a variation of a custom theme flattens its recipe and preserves the
   writeFileSync(store.file, 'unfinished');
   assert.throws(() => store.change('select', 'Classic'), /Could not read/);
   assert.equal(readFileSync(store.file, 'utf8'), 'unfinished');
+});
+
+test('existing Classic selections and custom themes still resolve after the display rename', t => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'nusmv-themes-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const store = new ThemeStore(path.join(dir, '.themes.json'));
+  writeFileSync(store.file, JSON.stringify({
+    version: 1, selected: 'Classic', mode: 'dark', overrides: {},
+    custom: [{ name: 'Notebook', base: 'Classic', overrides: { background: 'grid' } }],
+  }));
+  assert.equal(resolveAppearance(store.read()).label, 'Vibecoded-core');
+  const custom = resolveAppearance(store.change('select', 'Notebook'));
+  assert.equal(custom.label, 'Vibecoded-core');
+  assert.equal(custom.background, 'grid');
+  assert.throws(() => store.change('save', 'vibecoded-core'), /already exists/);
 });
 
 test('each theme mode has sixteen distinct slots and legible token colors on both editor backgrounds', () => {
