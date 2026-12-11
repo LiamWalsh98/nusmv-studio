@@ -2,7 +2,7 @@
   "name": "nusmv-studio",
   "productName": "NuSMV Studio",
   "description": "Desktop NuSMV model editor, transition graph and model checker",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "license": "MIT",
   "author": "Liam Walsh <31578496+LiamWalsh98@users.noreply.github.com>",
