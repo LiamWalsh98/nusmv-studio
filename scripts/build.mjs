@@ -1,5 +1,4 @@
-import { iconIds } from './icon-motion.mjs';
-import { toSvg } from 'jiggicons';
+import { iconSet, writeIcons } from './icon-motion.mjs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { applyPatch } from 'diff';
@@ -10,16 +9,14 @@ await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 await cp('ui', out, {
   recursive: true,
-  filter: (p) => !/\.(?:m?js|css)$/.test(p),
+  filter: (p) => path.basename(p) !== 'jiggicons' && !/\.(?:m?js|css)$/.test(p),
 });
-for (const id of iconIds) {
-  const { default: icon } = await import('../ui/jiggicons/' + id + '.js');
-  await writeFile(path.join(out, 'assets/icons', id + '.svg'), toSvg(icon, { variant: 'outline' }));
-}
+await writeIcons(path.join(out, 'assets/icons'));
 const vimPackage = path.dirname(fileURLToPath(import.meta.resolve('monaco-vim/package.json')));
 for (const file of ['LICENSE', 'LICENSE.codemirror.txt']) await cp(path.join(vimPackage, file), path.join(out, 'monaco-vim-' + file));
 await build({
   alias: {
+    'studio-icon-motion': path.resolve(iconSet === 'jiggicons' ? 'ui/icon-motion.js' : 'ui/static-icon-motion.js'),
     'monaco-vim': path.join(vimPackage, 'src/index.ts'),
     'monaco-editor/esm/vs/editor/editor.api': 'monaco-editor/editor/editor.api.js',
     'monaco-editor/esm/vs/editor/common/commands/shiftCommand': 'monaco-editor/editor/common/commands/shiftCommand.js',

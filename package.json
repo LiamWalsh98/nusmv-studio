@@ -4,6 +4,7 @@
   "description": "Desktop NuSMV model editor, transition graph and model checker",
   "version": "0.3.1",
   "private": true,
+  "license": "MIT",
   "author": "Liam Walsh <31578496+LiamWalsh98@users.noreply.github.com>",
   "type": "module",
   "main": "main.mjs",
@@ -13,10 +14,11 @@
     "package": "npm run build && node scripts/package.mjs",
     "test": "node --test *.test.mjs",
     "install:mac": "node scripts/install-mac.mjs",
-    "package:release": "npm run build && electron-builder --publish never && node scripts/make-dmgs.mjs"
+    "package:release": "npm run build && electron-builder --publish never && node scripts/make-dmg.mjs"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",
+    "@iconify-json/lucide": "1.2.165",
     "diff": "8.0.4",
     "electron": "^45.6.2",
     "electron-builder": "26.18.0",
@@ -49,6 +51,7 @@
     },
     "asar": false,
     "files": [
+      "LICENSE",
       "*.mjs",
       "!*.test.mjs",
       "preload.cjs",

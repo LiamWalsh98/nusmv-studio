@@ -81,10 +81,8 @@ jobs:
           sudo apt-get install -y libarchive-tools
       - run: npm test
       - name: Build the renderer from source
-        if: github.event_name == 'workflow_dispatch'
+        if: needs.renderer.result != 'success'
         run: npm run build
-        env:
-          JIGGICONS_LICENSE_KEY: ${{ secrets.JIGGICONS_LICENSE_KEY }}
       - uses: actions/download-artifact@v8
         if: needs.renderer.result == 'success'
         with:
@@ -102,9 +100,9 @@ jobs:
             test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
           fi
           npx --no-install electron-builder --publish never
-      - name: Build the Light and Dark disk images
+      - name: Build the macOS disk image
         if: runner.os == 'macOS' && env.PACKAGE == 'true'
-        run: node scripts/make-dmgs.mjs
+        run: node scripts/make-dmg.mjs
       - name: Configure the packaged Linux sandbox
         if: runner.os == 'Linux' && env.PACKAGE == 'true'
         run: |
@@ -162,7 +160,7 @@ jobs:
         run: |
           cd downloads
           version="${GITHUB_REF_NAME#v}"
-          for file in "NuSMV-Studio-$version-arm64-Light.dmg" "NuSMV-Studio-$version-arm64-Dark.dmg" "NuSMV-Studio-$version-arm64.zip" "NuSMV-Studio-$version-x64.exe" "NuSMV-Studio-$version-x86_64.AppImage" latest.yml latest-mac.yml latest-linux.yml; do test -s "$file"; done
+          for file in "NuSMV-Studio-$version-arm64.dmg" "NuSMV-Studio-$version-arm64.zip" "NuSMV-Studio-$version-x64.exe" "NuSMV-Studio-$version-x86_64.AppImage" latest.yml latest-mac.yml latest-linux.yml; do test -s "$file"; done
           sha256sum NuSMV-Studio-* > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "NuSMV Studio $version" --notes "Download the Light or Dark DMG for Apple Silicon, the EXE installer for Windows x64, or the AppImage for Linux x64." ./*
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "NuSMV Studio $version" --notes "Download the DMG for Apple Silicon, the EXE installer for Windows x64, or the AppImage for Linux x64." ./*
           gh release delete "desktop-test-${GITHUB_SHA:0:12}" --repo "$GITHUB_REPOSITORY" --yes

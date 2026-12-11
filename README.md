@@ -8,7 +8,7 @@ Edit SMV models, check properties with NuSMV, and step through counterexamples o
 
 | Platform | Installation |
 | --- | --- |
-| macOS · Apple Silicon | Open the Light or Dark DMG. Drag **NuSMV Studio** to **Applications**. |
+| macOS · Apple Silicon | Open the DMG. Drag **NuSMV Studio** to **Applications**. |
 | Windows · x64 | Run the EXE installer. |
 | Linux · x64 | Give the AppImage execute permission and run it. |
 
@@ -19,6 +19,8 @@ Edit SMV models, check properties with NuSMV, and step through counterexamples o
 3. Read the results in **Properties**. If a property fails, select a counterexample state to see it on the graph.
 4. Press the right arrow to follow the trace. Press the left arrow to go back.
 
-For a model to try, see the [NuSMV examples](https://nusmv.fbk.eu/examples.html).
-
 [User guide](docs/user-guide.md) · [Build from source](docs/build.md)
+
+## License
+
+The [MIT License](LICENSE) covers original Studio code. Code from the NuSMV language plugin retains its [EPL-1.0 license](runtime/licenses/NuSMV-plugin.txt). Third-party libraries and artwork retain their own licenses. See the [notices](runtime/licenses/) and [Jiggicons terms](ui/assets/icons/LICENSE.txt).

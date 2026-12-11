@@ -1,4 +1,4 @@
-import { setIconBusy } from './icon-motion.js';
+import { setIconBusy } from 'studio-icon-motion';
 import { connectAppearance } from './appearance.js';
 import { allowsConeReduction } from '../check-options.mjs';
 import { createDocumentTabs } from './document-tabs.js';

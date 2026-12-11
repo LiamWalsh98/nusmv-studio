@@ -7,7 +7,7 @@ sha=$(git rev-parse HEAD)
 version=$(node -p 'require("./package.json").version')
 draft="desktop-test-${sha:0:12}"
 npm ci
-npm run build
+STUDIO_ICON_SET=jiggicons npm run build
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 COPYFILE_DISABLE=1 tar -czf "$stage/studio-renderer.tar.gz" -C dist ui
