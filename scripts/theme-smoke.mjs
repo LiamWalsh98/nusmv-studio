@@ -21,6 +21,9 @@ async function launch() {
   ] });
   page = await app.firstWindow();
   page.on('pageerror', err => errors.push(err.message));
+  page.on('console', msg => {
+    if (msg.text().startsWith('Could not update the application icon.')) errors.push(msg.text());
+  });
   await page.locator('.graph-dot').first().waitFor();
   await page.getByRole('button', { name: /^settings$/i }).click();
 }
@@ -119,6 +122,38 @@ try {
   assert.equal(await page.locator('#engine-card .icon').count(), 0);
   assert.equal(await page.locator('#theme-background .pattern[data-background="contours"]').evaluate(el => getComputedStyle(el,'::before').maskImage.includes('contours')), true);
   assert.equal(await page.locator('html').getAttribute('data-background'), 'scanlines');
+  // Observe the image delivered to Electron, including the macOS optical inset.
+  await app.evaluate(({ app, BrowserWindow }) => {
+    const target = process.platform === 'darwin' ? app.dock : BrowserWindow.getAllWindows()[0];
+    const setIcon = target.setIcon.bind(target);
+    target.setIcon = image => {
+      const bitmap = image.toBitmap();
+      const y = 256;
+      let x = 0;
+      while (x < 512 && bitmap[(y * 512 + x) * 4 + 3] === 0) x++;
+      globalThis.lastThemeIcon = { inset: x, png: image.toPNG().toString('base64') };
+      setIcon(image);
+    };
+  });
+  const nativeIcons = new Set();
+  async function checkIconChange(change) {
+    await app.evaluate(() => { globalThis.lastThemeIcon = null; });
+    await change();
+    const deadline = Date.now() + 5000;
+    let icon;
+    while (!icon && Date.now() < deadline) {
+      icon = await app.evaluate(() => globalThis.lastThemeIcon);
+      if (!icon) await new Promise(resolve => setTimeout(resolve, 30));
+    }
+    assert.ok(icon, 'Electron received the themed icon');
+    assert.equal(icon.inset, process.platform === 'darwin' ? 50 : 0);
+    assert.ok(!nativeIcons.has(icon.png), 'The setting changed the icon pixels');
+    nativeIcons.add(icon.png);
+  }
+  for (const background of ['plain', 'dots', 'grid', 'drafting', 'contours', 'ruled', 'scanlines'])
+    await checkIconChange(() => select('background', background, 'background'));
+  await checkIconChange(() => select('glow', 'false', 'glow'));
+  await select('glow', 'true', 'glow');
   const reset = page.locator('#theme-reset');
   const appearanceBounds = () => reset.evaluate(button => {
     const group = button.closest('section');

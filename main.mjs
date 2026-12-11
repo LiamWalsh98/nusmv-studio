@@ -6,6 +6,7 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
+  nativeImage,
   shell,
 } from 'electron';
 import {
@@ -137,12 +138,15 @@ function installMenu() {
   ]));
 }
 
-function updateAppIcon() {
-  const filename = nativeTheme.shouldUseDarkColors ? 'icon-dark.png' : 'icon.png';
-  const icon = path.join(root, 'assets', filename);
+handle('setAppIcon', data => {
+  if (typeof data !== 'string' || data.length > 2_000_000 || !data.startsWith('data:image/png;base64,')) return;
+  const bytes = Buffer.from(data.slice('data:image/png;base64,'.length), 'base64');
+  if (bytes.length < 24 || bytes.readUInt32BE(16) !== 512 || bytes.readUInt32BE(20) !== 512) return;
+  const icon = nativeImage.createFromBuffer(bytes);
+  if (icon.isEmpty()) return;
   if (mac) app.dock.setIcon(icon);
-  else if (win && !win.isDestroyed()) win.setIcon(icon);
-}
+  else win.setIcon(icon);
+});
 
 function openWindow() {
   win = new BrowserWindow({
@@ -162,7 +166,6 @@ function openWindow() {
       nodeIntegration: false,
     },
   });
-  updateAppIcon();
   let vimControlKeys = '';
   const navigation = (event, keys) => {
     if (trusted(event) && typeof keys === 'string') vimControlKeys = keys;
@@ -591,7 +594,6 @@ if (!app.requestSingleInstanceLock()) {
     win.focus();
   });
   app.whenReady().then(() => {
-    nativeTheme.on('updated', updateAppIcon);
     if (mac && process.arch === 'arm64') {
       const libs = path.join(root, 'runtime', 'darwin-' + process.arch);
       process.env.DYLD_LIBRARY_PATH = [libs, process.env.DYLD_LIBRARY_PATH]

@@ -79,6 +79,8 @@ Use `:set rnu` for relative line numbers and `:set nornu` to turn them off. Stud
 
 In **Settings → Appearance**, select a theme. Choose **System** to follow your computer's light or dark appearance. You can change the graph background, buttons, node glow, and accent color. Select **Save as theme** to keep your changes. **Reset overrides** restores the preset.
 
+While Studio runs, the app icon uses the theme’s top bar color, graph pattern, and glow. On macOS, Finder uses the bundled Mojave Amber icon and its own light or dark appearance for the installer window.
+
 Turn on **Nonchalance** to show Studio labels in lowercase. The switch is off by default. File names, model text, and custom theme names keep their capitalization.
 
 **Settings → Updates** checks the public Studio release feed. For private releases, download the installer from [GitHub Releases](https://github.com/LiamWalsh98/nusmv-studio/releases). The NuSMV engine has a separate update control in **Settings**.

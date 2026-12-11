@@ -1,3 +1,4 @@
+import { updateIcon } from './app-icon.js';
 import { labelText, labelAttribute, registerStaticLabels, setNonchalance } from './labels.js';
 import { backgrounds, buttonStyles, defaultAppearance, presets, resolveAppearance } from '../theme-options.mjs';
 import { editorTheme } from './editor-theme.js';
@@ -80,6 +81,13 @@ function applyAppearance(monaco) {
     root.style.setProperty(key, value);
     appliedTokens.add(key);
   }
+  const bar = getComputedStyle(document.querySelector('.titlebar'));
+  const toHex = color => '#' + color.match(/\d+/g).slice(0, 3).map(n => Number(n).toString(16).padStart(2, '0')).join('');
+  const tile = bar.backgroundColor === 'rgba(0, 0, 0, 0)' ? chrome : toHex(bar.backgroundColor);
+  const accentColor = getComputedStyle(root).getPropertyValue('--accent').trim();
+  const iconInk = contrast(accentColor, tile) >= 3 ? accentColor : toHex(bar.color);
+  void updateIcon({ paper: tile, ink: iconInk, rule: theme.background === 'scanlines' ? iconInk : toHex(bar.color),
+    background: theme.background, glow: theme.glow });
   const selection = theme.accent ? mix(ink, paper, .69) : base16.base02;
   monaco.editor.defineTheme('studio-appearance', editorTheme(mode, palette, {
     cursor: classic && !theme.accent ? accent : ink,
