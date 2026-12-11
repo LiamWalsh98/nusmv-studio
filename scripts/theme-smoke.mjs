@@ -197,11 +197,13 @@ try {
   assert.equal(await page.locator('html').getAttribute('data-background'), 'dots');
   await page.locator('#theme-preset').selectOption('Evening shift');
   await page.waitForFunction(() => document.documentElement.dataset.background === 'contours');
-  const nonchalance = () => page.getByRole('switch', { name: 'nonchalance', exact: true });
+  const nonchalance = () => page.getByRole('switch', { name: /^nonchalance$/i });
+  assert.equal(await nonchalance().evaluate(el => el.labels[0].textContent), 'Nonchalance');
   assert.equal(await nonchalance().isChecked(), false);
   await nonchalance().check();
   await page.locator('html[data-lowercase]').waitFor();
   async function checkLowercase() {
+    assert.equal(await nonchalance().evaluate(el => el.labels[0].textContent), 'nonchalance');
     assert.equal(await page.locator('#settings-title').textContent(), 'settings');
     assert.equal(await page.locator('#theme-name').getAttribute('placeholder'), 'custom name');
     assert.equal(await page.locator('#theme-preset option:checked').textContent(), 'Evening shift');
