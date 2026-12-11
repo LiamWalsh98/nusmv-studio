@@ -37,7 +37,7 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
-            app: release/distribution/linux-unpacked/NuSMV Studio
+            app: release/distribution/linux-unpacked/nusmv-studio
           - os: windows-2025
             app: release/distribution/win-unpacked/NuSMV Studio.exe
           - os: macos-15
@@ -158,7 +158,7 @@ jobs:
         run: |
           cd downloads
           version="${GITHUB_REF_NAME#v}"
-          for file in "NuSMV-Studio-$version-arm64.zip" "NuSMV-Studio-$version-x64.exe" "NuSMV-Studio-$version-x64.AppImage" latest.yml latest-mac.yml latest-linux.yml; do test -s "$file"; done
+          for file in "NuSMV-Studio-$version-arm64.zip" "NuSMV-Studio-$version-x64.exe" "NuSMV-Studio-$version-x86_64.AppImage" latest.yml latest-mac.yml latest-linux.yml; do test -s "$file"; done
           sha256sum NuSMV-Studio-* > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "NuSMV Studio $version" --notes "Download the ZIP for Apple Silicon, the EXE installer for Windows x64, or the AppImage for Linux x64." ./*
           gh release delete "desktop-test-${GITHUB_SHA:0:12}" --repo "$GITHUB_REPOSITORY" --yes
