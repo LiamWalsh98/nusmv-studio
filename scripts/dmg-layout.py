@@ -17,7 +17,7 @@ window_rect = ((180, 180), (width, height + 28))  # Include Finder's title bar.
 # Center each icon together with its Finder label inside its state.
 def icon_position(name):
     circle = art.find(f".//*[@id='{name}']")
-    return int(circle.get("cx")), int(circle.get("cy")) - 18
+    return int(circle.get("cx")), int(circle.get("cy")) - 22
 
 icon_locations = {
     "NuSMV Studio.app": icon_position("studio"),
@@ -28,12 +28,11 @@ icon_locations = {
 }
 
 # Leave room for Finder to enlarge the window. sips needs absolute sizes
-# for the background rectangles or it clips them to 100 by 100 points.
+# for the background rectangle or it clips it to 100 by 100 points.
 width += 320
 height += 200
 art.getroot().set("viewBox", f"0 0 {width} {height}")
-for rect in art.getroot().findall("{*}rect"):
-    rect.attrib.update(width=str(width), height=str(height))
+art.find("{*}rect[@width='100%']").attrib.update(width=str(width), height=str(height))
 
 # dmgbuild combines the two resolutions into one Finder background TIFF.
 scratch = Path(defines["scratch"])
