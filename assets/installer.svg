@@ -5,9 +5,9 @@
       <rect width="4" height="4" fill="#251D12"/>
       <path d="M0 .5h4" stroke="#FFB642" opacity=".085"/>
     </pattern>
-    <!-- Hold peak brightness across the state, then fade beyond its rim. -->
+    <!-- Keep the whole state bright enough for Finder's black filenames. -->
     <radialGradient id="bloom">
-      <stop offset=".66" stop-color="#FFB642" stop-opacity=".42"/>
+      <stop offset=".66" stop-color="#FFB642" stop-opacity=".63"/>
       <stop offset=".73" stop-color="#FFB642" stop-opacity=".28"/>
       <stop offset=".84" stop-color="#FFB642" stop-opacity=".09"/>
       <stop offset=".93" stop-color="#FFB642" stop-opacity=".018"/>
@@ -28,10 +28,5 @@
     <circle id="studio" cx="284" cy="166" r="85"/>
     <circle id="applications" cx="610" cy="166" r="94"/>
     <circle cx="610" cy="166" r="84"/>
-  </g>
-  <!-- Finder always draws black filenames on custom backgrounds. -->
-  <g fill="#FFB642" opacity=".83">
-    <rect x="220" y="193" width="128" height="23" rx="5"/>
-    <rect x="560" y="193" width="100" height="23" rx="5"/>
   </g>
 </svg>
