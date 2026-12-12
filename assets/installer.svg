@@ -1,21 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="560" height="270" viewBox="0 0 560 270">
+<svg xmlns="http://www.w3.org/2000/svg" width="752" height="336" viewBox="0 0 752 336">
   <title>NuSMV Studio installation path</title>
   <defs>
     <pattern id="scanlines" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 .5h4" stroke="#FFB642" opacity=".085"/>
+    </pattern>
+    <pattern id="paper" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect width="4" height="4" fill="#F6E9CB"/>
       <path d="M0 .5h4" stroke="#805600" opacity=".07"/>
     </pattern>
+    <radialGradient id="bloom">
+      <stop offset="0" stop-color="#FFB642" stop-opacity=".42"/>
+      <stop offset=".52" stop-color="#FFB642" stop-opacity=".32"/>
+      <stop offset=".76" stop-color="#FFB642" stop-opacity=".11"/>
+      <stop offset="1" stop-color="#FFB642" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <rect width="560" height="270" fill="#F6E9CB"/>
-  <rect width="560" height="270" fill="url(#scanlines)"/>
-  <!-- Finder places the live app and Applications icons inside the two states. -->
-  <g fill="none" stroke="#805600" stroke-width="2.5">
-    <path d="M28 133h36M247 133h68"/>
-    <circle id="studio" cx="160" cy="133" r="87"/>
-    <circle id="applications" cx="418" cy="133" r="94"/>
-    <circle cx="418" cy="133" r="87"/>
+  <rect width="100%" height="100%" fill="#251D12"/>
+  <g fill="url(#bloom)">
+    <circle cx="284" cy="166" r="161"/>
+    <circle cx="610" cy="166" r="161"/>
   </g>
-  <g fill="#805600">
-    <circle cx="28" cy="133" r="5"/>
-    <path d="M62 127l11 6-11 6zM313 127l11 6-11 6z"/>
+  <rect width="100%" height="100%" fill="url(#scanlines)"/>
+  <g fill="#FFB642">
+    <circle cx="62" cy="166" r="16"/>
+    <path d="M62 166H172M369 166H486" stroke="#FFB642" stroke-width="6"/>
+    <path d="M169 151l30 15-30 15zM482 149l34 17-34 17z"/>
+  </g>
+  <!-- Finder uses black labels on a custom picture, even in Dark Mode. -->
+  <g fill="url(#paper)" stroke="#FFB642" stroke-width="4">
+    <circle id="studio" cx="284" cy="166" r="85"/>
+    <circle id="applications" cx="610" cy="166" r="94" fill="none"/>
+    <circle cx="610" cy="166" r="84"/>
   </g>
 </svg>

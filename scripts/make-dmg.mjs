@@ -14,7 +14,7 @@ try {
   execFileSync('python3', ['-m', 'venv', tools]);
   execFileSync(path.join(tools, 'bin/python'), ['-m', 'pip', 'install', '--disable-pip-version-check', 'dmgbuild==1.6.7'], {stdio: 'inherit'});
   execFileSync(path.join(tools, 'bin/dmgbuild'), ['-s', 'scripts/dmg-layout.py', '-D', 'app=' + app, '-D', 'scratch=' + tools,
-    'NuSMV Studio → Applications', dmg], {stdio: 'inherit'});
+    'NuSMV Studio', dmg], {stdio: 'inherit'});
   execFileSync('hdiutil', ['verify', dmg], {stdio: 'inherit'});
   execFileSync(path.join(tools, 'bin/python'), ['scripts/verify-dmg.py', dmg], {stdio: 'inherit'});
 } finally {

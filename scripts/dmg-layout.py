@@ -19,7 +19,21 @@ def icon_position(name):
     circle = art.find(f".//*[@id='{name}']")
     return int(circle.get("cx")), int(circle.get("cy")) - 18
 
-icon_locations = {"NuSMV Studio.app": icon_position("studio"), "Applications": icon_position("applications")}
+icon_locations = {
+    "NuSMV Studio.app": icon_position("studio"),
+    "Applications": icon_position("applications"),
+    # Keep the artwork files below the diagram if Finder shows hidden files.
+    ".background.tiff": (110, height + 120),
+    ".VolumeIcon.icns": (310, height + 120),
+}
+
+# Leave room for Finder to enlarge the window. sips needs absolute sizes
+# for the background rectangles or it clips them to 100 by 100 points.
+width += 320
+height += 200
+art.getroot().set("viewBox", f"0 0 {width} {height}")
+for rect in art.getroot().findall("{*}rect"):
+    rect.attrib.update(width=str(width), height=str(height))
 
 # dmgbuild combines the two resolutions into one Finder background TIFF.
 scratch = Path(defines["scratch"])
