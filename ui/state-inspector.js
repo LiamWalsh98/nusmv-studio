@@ -1,5 +1,7 @@
 import { labelText, labelAttribute, setLabel } from './labels.js';
 import { stateValues } from './state-values.js';
+import { transitionDetails } from './transition-details.js';
+import { edgeLabelParts } from '../transition-labels.mjs';
 
 function element(tag, text, className) {
   const item = document.createElement(tag);
@@ -41,29 +43,32 @@ export function createStateInspector({ select, overview, icon, stepTrace, traceF
     target.type = 'button';
     target.onclick = () => { stepTrace(delta); body.focus({preventScroll: true}); };
     group.append(target);
-    const {nodeIds, valuesByNode} = trace.walk;
+    const {nodeIds, valuesByNode, inputValues} = trace.walk;
     const from = nodeIds[delta < 0 ? index : trace.index];
     const to = nodeIds[delta < 0 ? trace.index : index];
     if (from == null || to == null) return group;
+    const input = delta < 0 ? trace.input?.values : inputValues[index - 1];
+    const details = transitionDetails(browse.transition(from, to), input ?? []);
     if (from === to) {
       const loop = element('button', '', 'transition-arrow');
       loop.type = 'button';
       labelAttribute(loop, 'title', 'Animate self-loop');
       loop.append(icon('arrow-loop'), labelText(' Self-loop'));
-      group.append(loop);
+      group.append(loop, details);
       return group;
     }
     const before = new Map(valuesByNode.get(from));
     for (const [name, after] of valuesByNode.get(to)) {
       if (before.get(name) !== after) group.append(changeLine({name, before: before.get(name) ?? '—', after}));
     }
+    group.append(details);
     return group;
   }
 
   function renderSection(mode) {
     const body = byId('state-' + mode);
     const section = body.closest('section');
-    const { graph, selected, incoming, outgoing, captions } = browse;
+    const { selected, incoming, outgoing, captions, transition } = browse;
     const recordedValues = trace?.walk.valuesByNode.get(selected.id);
     const transitionInput = trace?.input;
     const selectedValues = recordedValues ?? values(selected);
@@ -113,6 +118,7 @@ export function createStateInspector({ select, overview, icon, stepTrace, traceF
       for (const neighbor of neighbors) {
         const from = mode === 'incoming' ? neighbor : selected;
         const to = mode === 'incoming' ? selected : neighbor;
+        const edge = transition(from.id, to.id);
         const before = values(from);
         const changes = [];
         for (const [name, value] of values(to)) {
@@ -131,15 +137,21 @@ export function createStateInspector({ select, overview, icon, stepTrace, traceF
           const loop = element('span', '', 'transition-change');
           loop.append(icon('arrow-loop'), labelText(' Self-loop'));
           row.append(loop);
-          labelAttribute(row, 'title', 'Animate self-loop');
+          if (edge.kind === 'guard' || edge.kind === 'input')
+            labelAttribute(row, 'title', 'Animate self-loop', '\n', ...edgeLabelParts(edge));
+          else labelAttribute(row, 'title', 'Animate self-loop');
         } else {
           entry.append(changes.length ? changeLine(changes[0]) : element('span', neighbor.label, 'transition-change'));
-          row.title = [route, ...changes.map(c => c.name + ': ' + c.before + ' → ' + c.after)].join('\n');
+          const values = [route, ...changes.map(c => c.name + ': ' + c.before + ' → ' + c.after)].join('\n');
+          if (edge.kind === 'guard' || edge.kind === 'input')
+            labelAttribute(row, 'title', '', values + '\n', ...edgeLabelParts(edge));
+          else row.title = values;
           row.addEventListener('click', () => {
             select(neighbor.id, mode === 'incoming' ? -1 : 1);
             body.focus({ preventScroll: true });
           });
         }
+        entry.append(transitionDetails(edge));
         if (changes.length < 2) {
           content.append(entry);
           continue;

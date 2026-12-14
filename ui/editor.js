@@ -1120,7 +1120,7 @@ function showTrace(spec, index, remember = true) {
       showOutgoing: adjacentState(spec, visit, 1) !== null,
     });
   }
-  graphView.markTrace(walk, from, to);
+  graphView.markTrace(walk, from, to, index);
   renderInspector();
   markTraceRow();
   renderGraphChrome();

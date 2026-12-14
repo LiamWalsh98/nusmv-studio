@@ -1,26 +1,32 @@
 // Coordinates in a focused layout are relative to the selected state.
 // Boundary transitions keep their directed endpoints but project the distant end outside the stage.
-export function focusedLayout({ id, edges, home, captions, previous, width, height, route, showIncoming = true, showOutgoing = true }) {
+export function focusedLayout({ id, initial, edges, home, captions, previous, width, height, route, showIncoming = true, showOutgoing = true }) {
   const incoming = new Set(),
     outgoing = new Set();
+  let labelWidth = 0;
   for (const edge of edges) {
     if (showIncoming && edge.to === id && edge.from !== id) incoming.add(edge.from);
     if (showOutgoing && edge.from === id && edge.to !== id) outgoing.add(edge.to);
+    if ((edge.kind === 'guard' || edge.kind === 'input') && edge.from !== edge.to &&
+        ((showIncoming && edge.to === id) || (showOutgoing && edge.from === id)))
+      labelWidth = Math.max(labelWidth, Math.min(edge.caption.length, 16) * 6.6 + 60);
   }
   const left = [...incoming].filter((n) => !outgoing.has(n));
   const right = [...outgoing].filter((n) => !incoming.has(n));
   for (const n of incoming) {
     if (!outgoing.has(n)) continue;
     const previousSide = previous && n === previous.id ? previous.approach : 0;
-    (previousSide ? (previousSide > 0 ? left : right) : left.length <= right.length ? left : right).push(n);
+    const preferRight = initial && labelWidth && left.length === right.length;
+    (previousSide ? (previousSide > 0 ? left : right) : !preferRight && left.length <= right.length ? left : right).push(n);
   }
   const visible = new Map([[id, { x: 0, y: 0 }]]);
   const neighbors = [id, ...left, ...right];
   const lines = Math.max(...neighbors.map((n) => captions.get(n).length));
-  const colWidth = Math.max(
+  const nodeWidth = Math.max(
     112,
     ...neighbors.flatMap((n) => captions.get(n).map((t) => Math.min(t.length, 22) * 6.7 + 28)),
   );
+  const colWidth = neighbors.length <= 7 ? Math.max(nodeWidth, labelWidth) : nodeWidth;
   const rowHeight = 94 + 13 * (lines - 1);
   for (const [group, sign] of [
     [left, -1],
@@ -33,7 +39,7 @@ export function focusedLayout({ id, edges, home, captions, previous, width, heig
       visible.set(n, { x: sign * (col + 1) * colWidth, y: ((index % rows) - (count - 1) / 2) * rowHeight });
     });
   }
-  const spanX = Math.max(...[...visible.values()].map((p) => Math.abs(p.x))) + colWidth / 2;
+  const spanX = Math.max(...[...visible.values()].map((p) => Math.abs(p.x))) + nodeWidth / 2;
   const spanY = Math.max(...[...visible.values()].map((p) => Math.abs(p.y))) + Math.max(53, 38 + lines * 13);
   const scale = Math.max(0.015, Math.min(1.45, (width - 24) / (2 * spanX), (height - 24) / (2 * spanY)));
   const outerX = width / (2 * scale) + colWidth,
