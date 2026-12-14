@@ -513,6 +513,10 @@ function resumeGraph() {
 async function runCheck(property = null) {
   const file = doc;
   if (!file) return;
+  if (resultsPanel.hidden) {
+    selectTab('properties');
+    setResultsVisible(true);
+  }
   if (graphState.status === 'loading' || graphTimer) {
     clearTimeout(graphTimer);
     graphTimer = 0;
