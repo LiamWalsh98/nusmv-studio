@@ -17,6 +17,14 @@ On Linux, install `bsdtar` (the `libarchive-tools` package on Ubuntu) for the ar
 
 Run `node scripts/smoke.mjs "<path to packaged executable>"` to exercise the packaged editor with a real NuSMV binary.
 
+## Build the Windows installer
+
+Use Windows x64. Install Visual Studio Build Tools with **Desktop development with C++** and the Windows SDK. Include the x86 and x64 compiler tools. The NSIS installer uses a 32-bit plug-in to draw its pages. Studio runs as a 64-bit app.
+
+Run `npm run package:release`. The EXE appears in `release/distribution/`. The installer reads the Windows app color setting. It installs Studio for the current user.
+
+The **Desktop smoke tests** workflow tests installation, cancellation, silent updates, and removal on a clean Windows runner. It saves screenshots in the `windows-setup` artifact. Run the workflow manually to test packages without publishing a release.
+
 The syntax highlighter comes from the NuSMV Langium plugin. Release builds use Jiggicons. License notices ship with the app.
 
 ## Release a version
