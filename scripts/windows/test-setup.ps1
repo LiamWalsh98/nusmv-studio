@@ -83,6 +83,31 @@ function Wait-Exit($process, $expected = 0) {
     if (!$process.WaitForExit(90000)) { throw 'Setup timed out' }
     if ($process.ExitCode -ne $expected) { throw "Unexpected exit code $($process.ExitCode)" }
 }
+function Remove-TestInstallation($uninstaller) {
+    # NSIS starts a temporary copy so it can remove the original executable.
+    # Wait for that process tree, not just the short-lived launcher.
+    $folder = Split-Path $uninstaller
+    $editor = Join-Path $folder 'NuSMV Studio.exe'
+    $started = Get-Date
+    $result = Start-Process $uninstaller -ArgumentList '/currentuser /S' -Wait -PassThru
+    Wait-Exit $result
+    $elapsed = [int]((Get-Date) - $started).TotalSeconds
+    Write-Host "Uninstaller and children exited after $elapsed seconds for $folder"
+    $registered = Get-StudioRegistration
+    if ((Test-Path $editor) -or $registered) {
+        $leftovers = @(Get-ChildItem -LiteralPath $folder -ErrorAction SilentlyContinue)
+        Write-Host "Files left in the install directory: $($leftovers.Name -join ', ')"
+        Write-Host "Remaining uninstall registration: $($registered.QuietUninstallString)"
+        if (Test-Path $editor) {
+            try {
+                $handle = [System.IO.File]::Open($editor, 'Open', 'Read', 'None')
+                $handle.Dispose()
+                Write-Host 'Executable is still present and unlocked'
+            } catch { Write-Host "Cannot open the executable exclusively: $_" }
+        }
+        throw "Uninstall failed at $folder"
+    }
+}
 try {
     Set-ItemProperty $theme -Name AppsUseLightTheme -Type DWord -Value 1
     $process = Start-Process $installer -PassThru
@@ -119,13 +144,7 @@ try {
     Wait-Exit (Start-Process $installer -ArgumentList '/S --updated' -PassThru)
     if (!(Test-Path $editor) -or (Get-StudioRegistration).QuietUninstallString -ne $info.QuietUninstallString) { throw 'Update lost the installation' }
     Write-Host 'Silent update completed'
-    Wait-Exit (Start-Process $uninstaller -ArgumentList '/currentuser /S' -PassThru)
-    for ($i = 0; $i -lt 200 -and ((Test-Path $editor) -or (Get-StudioRegistration)); $i++) { Start-Sleep -Milliseconds 200 }
-    if ((Test-Path $editor) -or (Get-StudioRegistration)) {
-        Get-ChildItem -Path $folder -ErrorAction SilentlyContinue | Select-Object Name, LastWriteTime
-        Get-StudioRegistration | Select-Object DisplayName, QuietUninstallString
-        throw 'Uninstall left the application or registration behind'
-    }
+    Remove-TestInstallation $uninstaller
     Write-Host 'Uninstall completed'
 
     # A path supplied on the command line must survive an update too.
@@ -140,9 +159,7 @@ try {
     if (!(Test-Path $alternateExe) -or $registered -ne ('"' + $alternateUninstaller + '" /currentuser /S')) {
         throw 'Update did not register the custom destination'
     }
-    Wait-Exit (Start-Process $alternateUninstaller -ArgumentList '/currentuser /S' -PassThru)
-    for ($i = 0; $i -lt 200 -and ((Test-Path $alternateExe) -or (Get-StudioRegistration)); $i++) { Start-Sleep -Milliseconds 200 }
-    if ((Test-Path $alternateExe) -or (Get-StudioRegistration)) { throw 'Custom uninstall incomplete' }
+    Remove-TestInstallation $alternateUninstaller
     Write-Host 'Custom install, update and uninstall completed'
 } finally {
     if ($null -ne $previous) { Set-ItemProperty $theme -Name AppsUseLightTheme -Type DWord -Value $previous }
