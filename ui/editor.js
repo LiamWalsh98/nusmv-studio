@@ -124,7 +124,7 @@ const languageService = createLanguageService((model, diagnostics) => {
   updateDiagnosticMarkers(model, { language: markers });
 });
 registerCompletions(monaco, languageService);
-registerNavigation(monaco, languageService);
+registerNavigation(monaco, languageService, notify);
 monaco.languages.registerDocumentSemanticTokensProvider('nusmv', {
   getLegend: () => referenceLegend,
   async provideDocumentSemanticTokens(model, _previous, token) {
@@ -210,7 +210,8 @@ editor.onContextMenu(async ({event, target}) => {
     });
     if (!choice || editor.getModel() !== model) return;
     editor.focus();
-    if (choice === 'editor.action.revealDefinition' || choice === 'editor.action.revealDeclaration') {
+    if (['editor.action.revealDefinition', 'editor.action.revealDeclaration',
+         'editor.action.referenceSearch.trigger', 'editor.action.rename'].includes(choice)) {
       if (position && model.getVersionId() === version) {
         editor.setPosition(position);
         editor.trigger('contextMenu', choice, {});
@@ -1482,6 +1483,11 @@ function reportWorkspaceError(error) { notify(messageOf(error)); }
 function newFile(project, relative) {
   return serial(() => openDocument(() => studio.newDocument(project, relative)));
 }
+function editorCommand(action) {
+  if (!doc || document.querySelector('dialog[open]') || document.activeElement.closest('#explorer, input:not(.inputarea)')) return;
+  editor.focus();
+  editor.trigger('menu', action, {});
+}
 const explorer = createExplorer({
   studio, icon, report: reportWorkspaceError, newFile,
   openFile: (project,relative) => serial(() => openDocument(() => studio.openProjectFile(project,relative))).catch(reportWorkspaceError)
@@ -1501,6 +1507,9 @@ const commands = {
   save: () => serial(() => save(false)),
   saveAs: () => serial(() => save(true)),
   check: () => runCheck(),
+  references: () => editorCommand('editor.action.referenceSearch.trigger'),
+  renameSymbol: () => editorCommand('editor.action.rename'),
+  format: () => editorCommand('editor.action.formatDocument'),
   settings: () => openSettings(),
   suggest: () => { editor.focus(); editor.trigger('menu', 'editor.action.triggerSuggest', {}); },
 };

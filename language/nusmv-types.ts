@@ -1,12 +1,14 @@
-import type { AstNode } from 'langium';
+import { AstUtils, type AstNode } from 'langium';
 import {
   isArrayType, isBinaryExpression, isCaseBranch, isDotSegment, isEnumType,
   isGroupedExpression, isInitBody, isIsaDeclaration, isNextBody, isNextCallExpression,
   isReferenceExpression, isSetExpression, isVarBodyAssign, isVariablePath,
   isAsyncProcessType, isDefineBody, isEnumValue, isConstantSymbol, isNuSmvModel,
-  isSyncProcessType,
+  isSyncProcessType, isFormalParameter,
   isVarBody,
   type EnumType,
+  type Expression,
+  type FormalParameter,
   type Module,
   type Type,
   type VariablePath,
@@ -35,6 +37,41 @@ function member(owner: Module, name: string) {
   return index.get(name);
 }
 
+const instanceArguments = new WeakMap<Module, Expression[][]>();
+function argumentsOf(declaration: Module) {
+  if (!instanceArguments.has(declaration)) {
+    const model = declaration.$container;
+    for (const module of model.modules) instanceArguments.set(module, []);
+    for (const instance of AstUtils.streamAllContents(model)) {
+      if (!isSyncProcessType(instance) && !isAsyncProcessType(instance)) continue;
+      const target = instance.module?.ref;
+      if (target) instanceArguments.get(target)?.push(instance.params);
+    }
+  }
+  return instanceArguments.get(declaration)!;
+}
+
+// A parameter can stand for different modules in different instances. Only a
+// unanimous target is safe for navigation and edits in the shared module body.
+const parameterModules = new WeakMap<FormalParameter, Module | undefined>();
+function parameterModule(parameter: FormalParameter): Module | undefined {
+  if (parameterModules.has(parameter)) return parameterModules.get(parameter);
+  parameterModules.set(parameter, undefined);
+  const declaration = parameter.$container;
+  const index = declaration.params.indexOf(parameter);
+  let owner: Module | undefined;
+  for (const args of argumentsOf(declaration)) {
+    let argument: AstNode | undefined = args[index];
+    while (isGroupedExpression(argument)) argument = argument.expression;
+    if (!isReferenceExpression(argument) || !argument.path) return;
+    const candidate = resolvePath(argument.path).owner;
+    if (!candidate || (owner && owner !== candidate)) return;
+    owner = candidate;
+  }
+  parameterModules.set(parameter, owner);
+  return owner;
+}
+
 export function resolvePath(
   path: VariablePath,
   segmentCount = path.segments.length,
@@ -45,7 +82,7 @@ export function resolvePath(
   function select(name: string) {
     symbol = owner && member(owner, name);
     type = isVarBody(symbol) ? symbol.type : undefined;
-    owner = moduleFromType(type);
+    owner = isFormalParameter(symbol) ? parameterModule(symbol) : moduleFromType(type);
   }
   if (path.head !== 'self') select(path.head);
   for (const segment of path.segments.slice(0, segmentCount)) {

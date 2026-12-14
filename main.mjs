@@ -134,6 +134,10 @@ function installMenu() {
       submenu: [
         menuAction('Check Model', 'CmdOrCtrl+Enter', 'check'),
         menuAction('Show Completions', 'CmdOrCtrl+J', 'suggest'),
+        { type: 'separator' },
+        menuAction('Find All References', 'Shift+F12', 'references'),
+        menuAction('Rename Symbol…', 'F2', 'renameSymbol'),
+        menuAction('Format Document', 'Shift+Alt+F', 'format'),
       ],
     },
     { role: 'windowMenu' },
@@ -283,6 +287,9 @@ handle('contextMenu', async (surface, context = {}) => {
       case 'editor':
         items = [action('Go to Definition', 'editor.action.revealDefinition', !!context.symbol),
           action('Go to Declaration', 'editor.action.revealDeclaration', !!context.symbol), separator,
+          action('Find All References', 'editor.action.referenceSearch.trigger', !!context.symbol),
+          action('Rename Symbol…', 'editor.action.rename', !!context.symbol),
+          action('Format Document', 'editor.action.formatDocument'), separator,
           action('Undo', 'undo', context.undo), action('Redo', 'redo', context.redo), separator,
           {role:'cut'}, {role:'copy'}, {role:'paste'}, separator, action('Select All', 'selectAll'),
           action('Change All Occurrences', 'occurrences')];

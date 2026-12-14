@@ -17,6 +17,7 @@ try {
   const executablePath = process.argv[2] || electron;
   app = await _electron.launch({
     executablePath,
+    env: {...process.env, HOME: dir, USERPROFILE: dir},
     args: ['--user-data-dir=' + dir, ...(process.argv[2] ? [] : ['.']), file],
   });
   const page = await app.firstWindow();
@@ -230,8 +231,14 @@ try {
     await page.keyboard.press(meta + '+a');
     await page.keyboard.insertText(valid.replace('TRUE', value));
     await squiggle.waitFor();
-    // Hover the token in Monaco's text layer. The squiggle sits underneath it.
+    // The old squiggle can survive an edit until the new diagnostics arrive.
     const token = page.locator('#editor .view-line').last().getByText(value, {exact:true});
+    const box = await token.boundingBox();
+    await page.waitForFunction(({x, y}) =>
+      [...document.querySelectorAll('#editor .squiggly-error')].some(mark => {
+        const rect = mark.getBoundingClientRect();
+        return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+      }), { x: box.x + box.width / 2, y: box.y + box.height / 2 });
     await page.mouse.move(0, 0);
     await token.hover();
     await page.locator('.monaco-hover').filter({hasText: expected}).first().waitFor();
