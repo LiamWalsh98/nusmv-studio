@@ -38,6 +38,10 @@ LTLSPEC F Light
   const outgoing = graph.locator('#state-outgoing');
   async function screenshot(name) {
     if (!process.env.NUSMV_GRAPH_SHOTS) return;
+    await graph.evaluate(async panel => {
+      await Promise.allSettled(panel.getAnimations({subtree: true})
+        .filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a => a.finished));
+    });
     const bounds = await graph.boundingBox();
     const png = await app.evaluate(async ({BrowserWindow}, clip) =>
       (await BrowserWindow.getAllWindows()[0].webContents.capturePage(clip)).toPNG().toString('base64'),
@@ -58,6 +62,7 @@ LTLSPEC F Light
   assert.equal(await activate.locator('.graph-edge-label').textContent(), '!Reset & Toggle');
   assert.match(await activate.locator('title').textContent(), /Guard +!Reset & Toggle\nInput +Reset = FALSE, Toggle = TRUE/);
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+  await page.waitForFunction(() => document.documentElement.dataset.mode === 'dark');
   await screenshot('overview');
   await activate.locator('.graph-edge-label').hover();
   const tip = graph.locator('.graph-state-tooltip[data-transition]');
