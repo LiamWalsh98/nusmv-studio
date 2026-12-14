@@ -139,6 +139,16 @@ jobs:
           display=()
           if [[ "$RUNNER_OS" == Linux ]]; then display=(xvfb-run -a -s '-screen 0 1600x1000x24'); fi
           "${display[@]}" node scripts/workspace-smoke.mjs "$STUDIO_APP"
+      - name: Verify refactoring, recovery, file operations, guards and exports
+        if: env.PACKAGE == 'true'
+        run: |
+          display=()
+          if [[ "$RUNNER_OS" == Linux ]]; then display=(xvfb-run -a -s '-screen 0 1600x1000x24'); fi
+          for scenario in language-tools recovery explorer-actions transition exports; do
+            echo "::group::$scenario"
+            "${display[@]}" node "scripts/$scenario-smoke.mjs" "$STUDIO_APP"
+            echo "::endgroup::"
+          done
 
       - uses: actions/upload-artifact@v7
         if: env.PACKAGE == 'true'

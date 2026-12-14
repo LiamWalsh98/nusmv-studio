@@ -16,7 +16,7 @@ const executablePath = process.argv[2] || electron;
 const args = ['--user-data-dir=' + dir, ...(process.argv[2] ? [] : ['.'])];
 let app;
 try {
-  app = await _electron.launch({ executablePath, args, timeout: 30000 });
+  app = await _electron.launch({ executablePath, args, timeout: 30000, env: {...process.env, HOME: dir, USERPROFILE: dir} });
   const page = await app.firstWindow();
   page.setDefaultTimeout(15000);
   const errors = [];

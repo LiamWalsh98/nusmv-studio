@@ -121,6 +121,23 @@ try {
         throw 'Uninstall left the application or registration behind'
     }
     Write-Host 'Uninstall completed'
+
+    # A path supplied on the command line must survive an update too.
+    $alternate = Join-Path $env:RUNNER_TEMP 'Setup tests\NuSMV Studio'
+    Wait-Exit (Start-Process $installer -ArgumentList "/S /D=$alternate" -PassThru)
+    $alternateExe = Join-Path $alternate 'NuSMV Studio.exe'
+    $alternateUninstaller = Join-Path $alternate 'Uninstall NuSMV Studio.exe'
+    if (!(Test-Path $alternateExe)) { throw 'Custom destination ignored' }
+    Wait-Exit (Start-Process $installer -ArgumentList "/S --updated /D=$alternate" -PassThru)
+    $registered = (Get-StudioRegistration).QuietUninstallString
+    Write-Host "Updated custom install: $registered"
+    if (!(Test-Path $alternateExe) -or $registered -ne ('"' + $alternateUninstaller + '" /currentuser /S')) {
+        throw 'Update did not register the custom destination'
+    }
+    Wait-Exit (Start-Process $alternateUninstaller -ArgumentList '/currentuser /S' -PassThru)
+    for ($i = 0; $i -lt 200 -and ((Test-Path $alternateExe) -or (Get-StudioRegistration)); $i++) { Start-Sleep -Milliseconds 200 }
+    if ((Test-Path $alternateExe) -or (Get-StudioRegistration)) { throw 'Custom uninstall incomplete' }
+    Write-Host 'Custom install, update and uninstall completed'
 } finally {
     if ($null -ne $previous) { Set-ItemProperty $theme -Name AppsUseLightTheme -Type DWord -Value $previous }
     else { Remove-ItemProperty $theme -Name AppsUseLightTheme -ErrorAction SilentlyContinue }

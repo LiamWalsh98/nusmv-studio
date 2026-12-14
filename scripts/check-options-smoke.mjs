@@ -17,6 +17,7 @@ let app;
 try {
   app = await _electron.launch({
     executablePath: executable || electron,
+    env: {...process.env, HOME: profile, USERPROFILE: profile},
     args: ['--user-data-dir=' + profile, ...(executable ? [] : ['.']), model],
   });
   const page = await app.firstWindow();

@@ -28,6 +28,7 @@ let app;
 async function start() {
   app = await _electron.launch({
     executablePath: binary || electron,
+    env: {...process.env, HOME: tmp, USERPROFILE: tmp},
     args: ['--user-data-dir=' + profile, ...(binary ? [] : ['.'])],
   });
   const page = await app.firstWindow();
