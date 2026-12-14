@@ -15,6 +15,8 @@ public static class SetupWindow {
     [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr window);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint msg, IntPtr wp, IntPtr lp);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    public static extern IntPtr SendMessageTimeout(IntPtr window, uint msg, IntPtr wp, string lp, uint flags, uint timeout, out UIntPtr result);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
     public struct Rect { public int left, top, right, bottom; }
@@ -114,7 +116,11 @@ try {
     $window = Wait-Stage $process 'Downloaded'
     Save-Stage $window 'light'
     Set-ItemProperty $theme -Name AppsUseLightTheme -Type DWord -Value 0
-    if (![SetupWindow]::PostMessage($window, 0x001A, 0, 0)) { throw 'Cannot signal a theme change' }
+    # WM_SETTINGCHANGE carries a string, so send it synchronously.
+    $reply = [UIntPtr]::Zero
+    if ([SetupWindow]::SendMessageTimeout($window, 0x001A, 0, 'ImmersiveColorSet', 2, 5000, [ref]$reply) -eq 0) {
+        throw 'Cannot signal a theme change'
+    }
     $window = Wait-Stage $process 'Downloaded'
     Save-Stage $window 'switched-to-dark'
     Click-Button $window 2
