@@ -173,7 +173,13 @@ void drawButton(Graphics& g, HWND button) {
 }
 
 void layout() {
-    ShowWindow(GetDlgItem(wizard, 3), SW_HIDE);
+    // nsDialogs and MUI can reveal their page *after* the SHOW callback.
+    // Keep controls alive for progress queries, out of the artwork's bounds.
+    for (HWND child = GetWindow(wizard, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+        if (child == panel || child == nextButton || child == cancelButton) continue;
+        SetWindowPos(child, nullptr, px(width + 16), 0, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        ShowWindow(child, SW_HIDE);
+    }
     SetWindowPos(panel, HWND_TOP, 0, 0, px(width), px(height), SWP_SHOWWINDOW | SWP_NOACTIVATE);
     for (HWND button : {cancelButton, nextButton}) {
         const bool primary = button == nextButton;

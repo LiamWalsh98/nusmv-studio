@@ -1,5 +1,7 @@
 ; Keep electron-builder's installation, update, shortcut and uninstaller logic.
 !ifndef BUILD_UNINSTALLER
+  ; Continue directly from the file-copy page to StudioFinish.
+  AutoCloseWindow true
   !addplugindir /x86-unicode "${PROJECT_DIR}\release\setup"
   !macro customInstallMode
     StrCpy $isForceCurrentInstall 1

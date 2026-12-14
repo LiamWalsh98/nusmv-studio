@@ -39,6 +39,13 @@ function Save-Stage($window, $name) {
         if (![SetupWindow]::PrintWindow($window, $dc, 2)) { throw 'Cannot capture setup' }
     } finally { $graphics.ReleaseHdc($dc); $graphics.Dispose() }
     $bitmap.Save((Join-Path $images.FullName "$name.png"), [Drawing.Imaging.ImageFormat]::Png)
+    # The legacy NSIS header and page must never cover the artwork.
+    foreach ($ratio in 0.12, 0.39, 0.52, 0.68) {
+        $y = [int]($bitmap.Height * $ratio)
+        if ($bitmap.GetPixel([int]($bitmap.Width * 0.022), $y).ToArgb() -ne $bitmap.GetPixel([int]($bitmap.Width * 0.97), $y).ToArgb()) {
+            throw "Unexpected controls covering $name at $y"
+        }
+    }
     $bitmap.Dispose()
 }
 function Wait-Stage($process, $stage) {
@@ -48,7 +55,10 @@ function Wait-Stage($process, $stage) {
         $window = $process.MainWindowHandle
         if ($window -ne 0) {
             $art = [SetupWindow]::FindWindowEx($window, 0, 'Static', $stage)
-            if ($art -ne 0 -and [SetupWindow]::IsWindowVisible($art)) { return $window }
+            if ($art -ne 0 -and [SetupWindow]::IsWindowVisible($art)) {
+                Start-Sleep -Milliseconds 200
+                return $window
+            }
         }
         Start-Sleep -Milliseconds 100
     }
