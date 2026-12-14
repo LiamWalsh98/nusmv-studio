@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
 import { _electron } from 'playwright-core';
 import electron from 'electron';
 import { DraftStore } from '../documents.mjs';
@@ -19,6 +21,19 @@ const model = note => 'MODULE main\n-- ' + note + '\nVAR is_on : boolean;\n';
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 const errors = [];
 let app, page;
+// Windows does not propagate termination to Electron's subprocesses. Leaving
+// them alive locks the profile across the restart and obscures test failures.
+async function crashApplication() {
+  const child = app.process();
+  if (child.exitCode === null && child.signalCode === null) {
+    const exited = once(child, 'exit');
+    if (process.platform === 'win32')
+      await promisify(execFile)('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], {timeout: 15000});
+    else child.kill('SIGKILL');
+    await exited;
+  }
+  app = null;
+}
 async function launch(...files) {
   app = await _electron.launch({
     executablePath: binary || electron, args: ['--disable-breakpad', '--disable-crash-reporter',
@@ -63,6 +78,7 @@ try {
   await rename(staging, file);
   await expectText('external');
   await saved();
+  console.log('External replacement reloaded.');
   await edit('local edits');
   await writeFile(file, model('outside edits'));
   await save();
@@ -94,6 +110,7 @@ try {
   await choose('overwrite');
   await saved();
   assert.match(await readFile(file, 'utf8'), /local edits/);
+  console.log('Reload, undo, and concurrent overwrite protection passed.');
 
   await rm(file);
   await warning().waitFor();
@@ -108,12 +125,9 @@ try {
   await tab('Untitled').waitFor();
   await edit('unsaved scratch');
   await copies('recovered from disk', 'unsaved scratch');
+  console.log('Recreated file and found both recovery copies. Terminating the app.');
   // Kill the main process, bypassing the normal close/discard path.
-  const child = app.process();
-  const exited = once(child, 'exit');
-  child.kill('SIGKILL');
-  await exited;
-  app = null;
+  await crashApplication();
   await writeFile(file, model('replacement'));
   await launch();
   await page.waitForFunction(() => document.querySelectorAll('.document-tab.is-dirty').length === 2);
@@ -121,6 +135,7 @@ try {
   await tab('clock.smv').click();
   await expectText('recovered from disk');
   await warning().waitFor();
+  console.log('Both tabs recovered after a process crash. Disk conflict detected.');
   await save();
   await app.evaluate(({dialog}, filePath) => {
     dialog.showSaveDialog = async () => ({canceled: false, filePath});
@@ -139,6 +154,7 @@ try {
 
   await edit('discard at window close');
   await copies('discard at window close');
+  console.log('Save As and discard passed. Terminating the renderer.');
   // A renderer failure leaves the main process alive. Verify that the same
   // window reopens with its recovery copy and a working editor.
   await app.evaluate(async ({BrowserWindow}) => {
@@ -161,15 +177,18 @@ try {
     })`);
   });
   await app.evaluate(({dialog}) => { dialog.showMessageBoxSync = () => 1; });
+  console.log('Recovered the renderer. Closing the app normally.');
   await app.close();
   app = null;
   await copies();
   assert.deepEqual(errors, []);
   console.log('Verified side-by-side comparison, external writes, reload undo, recreate, main and renderer recovery, Save As, and discard.');
+} catch (error) {
+  // An unresponsive test window cannot be relied on to close gracefully.
+  // Keep the original assertion visible even if cleanup itself fails.
+  console.error(error);
+  if (app) await crashApplication().catch(console.error);
+  throw error;
 } finally {
-  if (app) {
-    await app.evaluate(({dialog}) => { dialog.showMessageBoxSync = () => 1; }).catch(() => {});
-    await app.close().catch(() => {});
-  }
-  await rm(root, {recursive:true, force:true, maxRetries:5});
+  await rm(root, {recursive:true, force:true, maxRetries:10});
 }

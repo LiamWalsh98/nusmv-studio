@@ -144,11 +144,16 @@ jobs:
         run: |
           display=()
           if [[ "$RUNNER_OS" == Linux ]]; then display=(xvfb-run -a -s '-screen 0 1600x1000x24'); fi
+          failed=0
           for scenario in language-tools recovery explorer-actions transition exports; do
             echo "::group::$scenario"
-            "${display[@]}" node "scripts/$scenario-smoke.mjs" "$STUDIO_APP"
+            if ! "${display[@]}" node "scripts/$scenario-smoke.mjs" "$STUDIO_APP"; then
+              echo "::error::Failed the $scenario test"
+              failed=1
+            fi
             echo "::endgroup::"
           done
+          exit "$failed"
 
       - uses: actions/upload-artifact@v7
         if: env.PACKAGE == 'true'
