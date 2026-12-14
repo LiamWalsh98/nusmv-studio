@@ -100,6 +100,18 @@ jobs:
             test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
           fi
           npx --no-install electron-builder --publish never
+      - name: Test the Windows wizard and silent upgrade
+        if: runner.os == 'Windows' && env.PACKAGE == 'true'
+        shell: pwsh
+        run: ./scripts/windows/test-setup.ps1
+      - name: Save installer screens
+        if: always() && runner.os == 'Windows' && env.PACKAGE == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-setup
+          path: ${{ runner.temp }}/setup-screens/*.png
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Build the macOS disk image
         if: runner.os == 'macOS' && env.PACKAGE == 'true'
         run: node scripts/make-dmg.mjs

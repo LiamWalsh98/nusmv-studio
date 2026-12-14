@@ -94,6 +94,12 @@
     "publish": {
       "provider": "generic",
       "url": "https://github.com/LiamWalsh98/nusmv-studio/releases/latest/download/"
+    },
+    "beforePack": "./scripts/windows/build.cjs",
+    "nsis": {
+      "oneClick": false,
+      "allowElevation": false,
+      "include": "scripts/windows/installer.nsh"
     }
   }
 }

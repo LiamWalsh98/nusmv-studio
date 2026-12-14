@@ -1,0 +1,103 @@
+# Hosted Windows runner only. Never overwrite a developer's existing install.
+$ErrorActionPreference = 'Stop'
+if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or !$env:RUNNER_TEMP) {
+    throw 'Use a clean GitHub-hosted Windows runner.'
+}
+Add-Type -AssemblyName System.Drawing
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class SetupWindow {
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string text);
+    [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr parent, int id);
+    [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint msg, IntPtr wp, IntPtr lp);
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+    public struct Rect { public int left, top, right, bottom; }
+}
+'@
+
+$installer = (Get-Item 'release/distribution/*-x64.exe').FullName
+$folder = Join-Path $env:RUNNER_TEMP 'Setup tests\NuSMV Studio'
+$editor = Join-Path $folder 'NuSMV Studio.exe'
+$uninstaller = Join-Path $folder 'Uninstall NuSMV Studio.exe'
+$images = New-Item -Path (Join-Path $env:RUNNER_TEMP 'setup-screens') -ItemType Directory -Force
+$theme = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+$previous = Get-ItemPropertyValue -Path $theme -Name AppsUseLightTheme -ErrorAction SilentlyContinue
+$null = New-Item $theme -Force
+function Save-Stage($window, $name) {
+    $rect = [SetupWindow+Rect]::new()
+    if (![SetupWindow]::GetWindowRect($window, [ref] $rect)) { throw 'No setup window' }
+    $bitmap = [Drawing.Bitmap]::new($rect.right - $rect.left, $rect.bottom - $rect.top)
+    $graphics = [Drawing.Graphics]::FromImage($bitmap)
+    $dc = $graphics.GetHdc()
+    try {
+        if (![SetupWindow]::PrintWindow($window, $dc, 2)) { throw 'Cannot capture setup' }
+    } finally { $graphics.ReleaseHdc($dc); $graphics.Dispose() }
+    $bitmap.Save((Join-Path $images.FullName "$name.png"), [Drawing.Imaging.ImageFormat]::Png)
+    $bitmap.Dispose()
+}
+function Wait-Stage($process, $stage) {
+    for ($i = 0; $i -lt 400; $i++) {
+        $process.Refresh()
+        if ($process.HasExited) { throw "Setup exited before $stage, exit code $($process.ExitCode)" }
+        $window = $process.MainWindowHandle
+        if ($window -ne 0) {
+            $art = [SetupWindow]::FindWindowEx($window, 0, 'Static', $stage)
+            if ($art -ne 0 -and [SetupWindow]::IsWindowVisible($art)) { return $window }
+        }
+        Start-Sleep -Milliseconds 100
+    }
+    if ($window -ne 0) { Save-Stage $window 'unexpected' }
+    throw "Setup did not reach $stage"
+}
+function Click-Button($window, $id) {
+    $button = [SetupWindow]::GetDlgItem($window, $id)
+    if (![SetupWindow]::IsWindowVisible($button) -or ![SetupWindow]::IsWindowEnabled($button)) {
+        throw "Button $id unavailable"
+    }
+    if (![SetupWindow]::PostMessage($button, 0xF5, 0, 0)) { throw 'Click failed' }
+}
+function Wait-Exit($process, $expected = 0) {
+    if (!$process.WaitForExit(90000)) { throw 'Setup timed out' }
+    if ($process.ExitCode -ne $expected) { throw "Unexpected exit code $($process.ExitCode)" }
+}
+try {
+    Set-ItemProperty $theme -Name AppsUseLightTheme -Type DWord -Value 1
+    $process = Start-Process $installer -ArgumentList "/D=$folder" -PassThru
+    $window = Wait-Stage $process 'Downloaded'
+    Save-Stage $window 'light'
+    Click-Button $window 2
+    Wait-Exit $process 1
+    if (Test-Path $editor) { throw 'Cancel installed the app' }
+    Write-Host 'Cancel left the application uninstalled'
+
+    Set-ItemProperty $theme -Name AppsUseLightTheme -Type DWord -Value 0
+    $process = Start-Process $installer -ArgumentList "/D=$folder" -PassThru
+    $window = Wait-Stage $process 'Downloaded'
+    Save-Stage $window 'downloaded'
+    Click-Button $window 1
+    $window = Wait-Stage $process 'Installing'
+    Save-Stage $window 'installing'
+    $window = Wait-Stage $process 'Installed'
+    Save-Stage $window 'installed'
+    Click-Button $window 1
+    Wait-Exit $process
+    if (!(Test-Path $editor) -or !(Test-Path $uninstaller)) { throw 'Missing application or uninstaller' }
+    Write-Host 'Interactive installation completed'
+
+    Wait-Exit (Start-Process $installer -ArgumentList "/S --updated /D=$folder" -PassThru)
+    if (!(Test-Path $editor)) { throw 'Update lost the installation' }
+    Write-Host 'Silent update completed'
+    Wait-Exit (Start-Process $uninstaller -ArgumentList '/S' -PassThru)
+    for ($i = 0; $i -lt 100 -and (Test-Path $editor); $i++) { Start-Sleep -Milliseconds 200 }
+    if (Test-Path $editor) { throw 'Uninstall left the executable behind' }
+    Write-Host 'Uninstall completed'
+} finally {
+    if ($null -ne $previous) { Set-ItemProperty $theme -Name AppsUseLightTheme -Type DWord -Value $previous }
+    else { Remove-ItemProperty $theme -Name AppsUseLightTheme -ErrorAction SilentlyContinue }
+}
