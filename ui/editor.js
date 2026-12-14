@@ -3,6 +3,7 @@ import { setIconBusy } from 'studio-icon-motion';
 import { connectAppearance } from './appearance.js';
 import { allowsConeReduction } from '../check-options.mjs';
 import { createDocumentTabs } from './document-tabs.js';
+import { connectDisk } from './disk-sync.js';
 import { createExplorer } from './workspace.js';
 import { createLanguageService, EDIT_IDLE_MS } from './language-service.js';
 import { registerCompletions } from './completions.js';
@@ -247,8 +248,11 @@ const updateTabs = createDocumentTabs($('document-tabs'), {
   select: (id, focusTab) => serial(() => selectDocument(documents.get(id), focusTab)).catch(reportWorkspaceError),
   close: id => serial(() => closeTab(documents.get(id))).catch(reportWorkspaceError),
 });
+const disk = connectDisk({studio, documents, current: () => doc, editor,
+  serial, isDirty, syncDirty, save, notify, messageOf});
 
 function isDirty(file = doc) {
+  if (file?.external) return true;
   if (!file || file.model.getAlternativeVersionId() === file.savedVersion) return false;
   // An Insert-mode escape sequence can type and remove its prefix without
   // changing the saved text. Monaco assigns a fresh version to both edits.
@@ -268,6 +272,7 @@ function syncDirty({ force = false } = {}) {
     studio.dirty(anyDirty);
   }
   updateTabs(documents, doc.id);
+  disk.updateWarning(doc);
 }
 
 function availableUntitledName() {
@@ -291,6 +296,7 @@ function registerDocument(handle) {
     graph: { status: 'loading', graph: null }, resultTab: 'properties',
   };
   documents.set(id, file);
+  disk.observe(file, handle);
   return file;
 }
 
@@ -356,24 +362,49 @@ async function confirmDiscard(file) {
 async function closeTab(file) {
   if (!file || !(await confirmDiscard(file))) return;
   const nextId = await studio.closeDocument(file.id);
-  file.checkRun.drop();
-  documents.delete(file.id);
-  if (file === doc) {
+  await removeTabs([file.id], nextId);
+}
+
+async function removeTabs(ids, nextId) {
+  const removed = ids.map(id => documents.get(id)).filter(Boolean);
+  for (const file of removed) {
+    file.checkRun.drop();
+    documents.delete(file.id);
+  }
+  if (removed.includes(doc)) {
     const next = documents.get(nextId) ?? documents.values().next().value ?? registerDocument(await studio.newDocument());
     await selectDocument(next);
   } else syncDirty({force: true});
-  file.model.dispose();
+  for (const file of removed) file.model.dispose();
 }
 
-async function save(saveAs, file = doc) {
+const formatOnSave = $('format-on-save');
+formatOnSave.checked = localStorage.getItem('nusmv-studio.formatOnSave') === 'true';
+formatOnSave.onchange = () => localStorage.setItem('nusmv-studio.formatOnSave', String(formatOnSave.checked));
+
+async function formatBeforeSave(file) {
+  if (file === doc) return editor.getAction('editor.action.formatDocument').run();
+  // Closing a background tab can also save it. Keep the active tab in place.
+  const {model} = file;
+  const {tabSize, insertSpaces} = model.getOptions();
+  const result = await languageService.format(model, {tabSize, insertSpaces});
+  if (result?.text === undefined) return;
+  model.pushStackElement();
+  model.pushEditOperations([], [{range: model.getFullModelRange(), text: result.text}], () => null);
+  file.graph = {status: 'loading', graph: null};
+}
+
+async function save(saveAs, file = doc, overwrite) {
   if (!file) return false;
+  if (!overwrite && formatOnSave.checked && isDirty(file)) await formatBeforeSave(file);
   file.model.pushStackElement();
   const version = file.model.getAlternativeVersionId();
   const savedText = file.model.getValue();
-  const saved = await studio.save(file.id, savedText, saveAs);
+  const saved = await studio.save(file.id, disk.textOf(file), saveAs, overwrite);
   if (!saved) return false;
+  if (saved.conflict) return disk.conflict(file);
   Object.assign(file, {name: saved.name, path: saved.path, savedText, savedVersion: version});
-  syncDirty({force: true});
+  disk.saveFinished(file);
   explorer.refresh().catch(reportWorkspaceError);
   return true;
 }
@@ -1483,6 +1514,21 @@ function reportWorkspaceError(error) { notify(messageOf(error)); }
 function newFile(project, relative) {
   return serial(() => openDocument(() => studio.newDocument(project, relative)));
 }
+async function changeEntry(request) {
+  const dirtyIds = [...documents.values()].filter(file => isDirty(file)).map(file => file.id);
+  const blockEdits = request.action === 'trash';
+  if (blockEdits) editor.updateOptions({readOnly: true});
+  try {
+    const result = await studio.changeEntry(request, dirtyIds);
+    if (!result) return null;
+    for (const change of result.changed) Object.assign(documents.get(change.id), change);
+    if (result.closed.length) await removeTabs(result.closed, result.activeId);
+    else if (result.changed.length) syncDirty({force: true});
+    return {project: result.project, relative: result.relative};
+  } finally {
+    if (blockEdits) editor.updateOptions({readOnly: false});
+  }
+}
 function editorCommand(action) {
   if (!doc || document.querySelector('dialog[open]') || document.activeElement.closest('#explorer, input:not(.inputarea)')) return;
   editor.focus();
@@ -1490,6 +1536,7 @@ function editorCommand(action) {
 }
 const explorer = createExplorer({
   studio, icon, report: reportWorkspaceError, newFile,
+  changeEntry: request => serial(() => changeEntry(request)),
   openFile: (project,relative) => serial(() => openDocument(() => studio.openProjectFile(project,relative))).catch(reportWorkspaceError)
 });
 const commands = {
@@ -1558,6 +1605,8 @@ serial(async () => {
   try {
     const restored = await studio.restoreDocuments();
     for (const handle of restored.documents) registerDocument(handle);
+    const recovered = restored.documents.filter(handle => handle.draft !== undefined).length;
+    if (recovered) notify(labelText('Recovered ', String(recovered), recovered === 1 ? ' unsaved tab' : ' unsaved tabs'), 'success');
     for (const skipped of restored.unavailable) notify(labelText('Could not reopen ', skipped.path, ': ', skipped.message));
     active = documents.get(restored.activeId);
     let external;

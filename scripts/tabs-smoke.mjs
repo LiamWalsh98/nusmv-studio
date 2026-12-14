@@ -23,6 +23,7 @@ const errors = [];
 async function launch(files = []) {
   app = await _electron.launch({
     executablePath: binary || electron,
+    env: { ...process.env, HOME: dir, USERPROFILE: dir },
     args: ['--user-data-dir=' + profile, ...(binary ? [] : ['.']), ...files],
   });
   page = await app.firstWindow();

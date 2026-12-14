@@ -322,6 +322,26 @@ input {
 .document-tab [role="tab"] { display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 6px; font-size: 12px; }
 .tab-filename { max-width: 175px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .document-tab .icon { width: 13px; height: 13px; }
+.document-tab.has-conflict [role=tab] .icon {
+  --icon: url(assets/icons/warning.svg) !important;
+  color: var(--warn);
+}
+#disk-warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 4px;
+  height: 20px;
+  border: 0;
+  background: transparent;
+  color: var(--warn);
+  font-size: inherit;
+  cursor: pointer;
+}
+#disk-warning .icon { width: 13px; height: 13px; }
+#disk-warning:hover { background: var(--hover); }
+#conflict-dialog { width: min(520px, calc(100vw - 40px)); }
+#conflict-dialog .dialog-actions { flex-wrap: wrap; }
 .close-document { position: relative; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border-radius: 3px; }
 .close-document:hover { background: var(--hover); }
 .document-tab:not(.is-current):not(:hover):not(:focus-within) .close-document .icon,

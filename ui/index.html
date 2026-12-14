@@ -134,6 +134,7 @@
         <div class="statusbar" role="group" aria-label="Editor status">
           <button class="tool" id="toggle-results" type="button" data-command="toggleResults" aria-label="Toggle Properties and Output" aria-controls="results-panel" aria-expanded="true"><span class="icon" style="--icon: url(assets/icons/panel-bottom.svg)"></span></button>
           <span id="vim-status" aria-label="Vim status" hidden></span>
+          <button id="disk-warning" type="button" title="Resolve file changes" hidden><span class="icon" style="--icon: url(assets/icons/warning.svg)"></span><span id="disk-warning-label"></span></button>
           <span class="status-check" id="status-check" role="status"></span>
           <span class="spacer"></span>
           <span id="status-cursor">Ln 1, Col 1</span>
@@ -178,6 +179,20 @@
       </form>
     </dialog>
 
+    <dialog class="alert" id="conflict-dialog" aria-labelledby="conflict-title" aria-describedby="conflict-body">
+      <form method="dialog">
+        <span class="icon alert-icon" style="--icon: url(assets/icons/warning.svg)"></span>
+        <h2 id="conflict-title"></h2>
+        <p id="conflict-body"></p>
+        <div class="dialog-actions">
+          <button class="btn" value="cancel" autofocus>Cancel</button>
+          <span class="spacer"></span>
+          <button class="btn" value="reload" id="reload-file">Reload from disk</button>
+          <button class="btn" value="overwrite" id="overwrite-file">Overwrite</button>
+          <button class="btn is-primary" value="copy">Save As…</button>
+        </div>
+      </form>
+    </dialog>
     <dialog class="sheet" id="settings-dialog" aria-labelledby="settings-title">
       <form class="sheet-head" method="dialog">
         <h2 id="settings-title">Settings</h2>
@@ -246,6 +261,7 @@
         <section class="setting-group" aria-labelledby="editing-heading">
           <h3 id="editing-heading"><span class="icon" aria-hidden="true" style="--icon: url(assets/icons/keyboard.svg)"></span>Editing</h3>
           <label><input id="vim-enabled" type="checkbox" role="switch"> Vim keybindings</label>
+          <label><input id="format-on-save" type="checkbox" role="switch"> Format on save</label>
         </section>
       </div>
     </dialog>

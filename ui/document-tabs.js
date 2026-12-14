@@ -67,6 +67,7 @@ export function createDocumentTabs(host, { select, close, icon, isDirty, context
       const dirty = isDirty(doc);
       item.classList.toggle('is-current', id === activeId);
       item.classList.toggle('is-dirty', dirty);
+      item.classList.toggle('has-conflict', !!doc.external);
       const parent = doc.path && names.get(name) > 1 ? doc.path.split(/[\\/]/).at(-2) : '';
       const caption = parent ? name + ' · ' + parent : name;
       if (doc.name) {
@@ -74,7 +75,7 @@ export function createDocumentTabs(host, { select, close, icon, isDirty, context
       } else setLabel(label, caption);
       labelAttribute(tab, 'title', doc.path ? '' : name, doc.path ?? '');
       tab.setAttribute('aria-selected', String(id === activeId));
-      labelAttribute(tab, 'aria-description', dirty ? 'Unsaved changes' : '');
+      labelAttribute(tab, 'aria-description', doc.external ? 'Disk change requires attention' : dirty ? 'Unsaved changes' : '');
       tab.tabIndex = id === activeId ? 0 : -1;
       const close = doc.name ? ['Close ', caption] : ['Close ' + caption, ''];
       labelAttribute(dismiss, 'aria-label', ...close);
