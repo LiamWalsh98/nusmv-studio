@@ -24,7 +24,9 @@ public static class SetupWindow {
 $installer = (Get-Item 'release/distribution/*-x64.exe').FullName
 $registration = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
 function Get-StudioRegistration {
-    Get-ItemProperty -Path $registration | Where-Object DisplayName -like 'NuSMV Studio*'
+    if (Test-Path $registration) {
+        Get-ItemProperty -Path $registration | Where-Object DisplayName -like 'NuSMV Studio*'
+    }
 }
 if (Get-StudioRegistration) { throw 'Studio is already installed on the runner' }
 $images = New-Item -Path (Join-Path $env:RUNNER_TEMP 'setup-screens') -ItemType Directory -Force

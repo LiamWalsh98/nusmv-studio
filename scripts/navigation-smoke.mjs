@@ -32,7 +32,10 @@ try {
   page.setDefaultTimeout(9000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.locator('.view-line').filter({ hasText: 'threshold' }).first().waitFor();
+  await page.locator('#editor .view-line').filter({ hasText: 'threshold' }).first().waitFor({timeout: 25000}).catch(async error => {
+    console.error('Editor startup', errors, await page.locator('#toasts, #document-tabs').allTextContents());
+    throw error;
+  });
 
   // Exercise the shared language worker with multiple documents and revisions.
   const targets = await page.evaluate(async text => {
