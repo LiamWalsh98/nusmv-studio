@@ -18,6 +18,7 @@ def check_layout(volume):
             raise ValueError("Missing installer artwork")
         if not (volume / "NuSMV Studio.app").is_dir() or (volume / "Applications").readlink() != Path("/Applications"):
             raise ValueError("Missing app or Applications link")
+        subprocess.run(["codesign", "--verify", "--deep", "--strict", str(volume / "NuSMV Studio.app")], check=True)
         for name in ("NuSMV Studio.app", "Applications"):
             if not store[name]["Iloc"]:
                 raise ValueError(f"Missing Finder position for {name}")

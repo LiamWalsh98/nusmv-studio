@@ -32,3 +32,5 @@ The syntax highlighter comes from the NuSMV Langium plugin. Release builds use J
 From a clean checkout, commit and push the new version in both package files. Run `bash scripts/release.sh` with the Jiggicons CLI authenticated. GitHub Actions tests the native packages and publishes the release with checksums. The macOS disk image contains the same app as the ZIP.
 
 To build the disk image on an Apple Silicon Mac, install Python 3 and run `npm run package:release`. The build installs dmgbuild in a temporary virtual environment. It renders [the Mojave Amber artwork](../assets/installer.svg) at standard and Retina resolutions, then mounts the DMG to check the Finder background and the Applications link. The volume appears in Finder as **NuSMV Studio**. It uses dark scanlines and a light app icon in both system appearances.
+
+The macOS build uses an ad hoc signature. The build checks the signature on the mounted app. It does not use an Apple Developer ID or submit the app for notarization.
