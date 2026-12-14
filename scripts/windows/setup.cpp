@@ -220,9 +220,6 @@ LRESULT CALLBACK paint(HWND window, UINT message, WPARAM wp, LPARAM lp, UINT_PTR
         InvalidateRect(window, nullptr, FALSE);
         break;
     }
-    case WM_SETTINGCHANGE: case WM_THEMECHANGED:
-        if (window == panel) theme();
-        break;
     case layoutMessage:
         layout();
         return 0;
@@ -241,6 +238,17 @@ LRESULT CALLBACK paint(HWND window, UINT message, WPARAM wp, LPARAM lp, UINT_PTR
     case WM_NCDESTROY:
         RemoveWindowSubclass(window, paint, 1);
         break;
+    }
+    return DefSubclassProc(window, message, wp, lp);
+}
+
+// Windows broadcasts appearance changes to top-level windows. The painted
+// page is a child, so listening only on that page misses a live mode switch.
+LRESULT CALLBACK settings(HWND window, UINT message, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+    if (message == WM_SETTINGCHANGE || message == WM_SYSCOLORCHANGE) theme();
+    if (message == WM_NCDESTROY) {
+        RemoveWindowSubclass(window, settings, 1);
+        GdiplusShutdown(graphicsToken);
     }
     return DefSubclassProc(window, message, wp, lp);
 }
@@ -284,6 +292,7 @@ extern "C" __declspec(dllexport) void __cdecl Stage(HWND parent, int, WCHAR*, Ar
         cancelButton = GetDlgItem(parent, IDCANCEL);
         panel = CreateWindow(L"STATIC", L"", WS_CHILD | WS_CLIPSIBLINGS, 0, 0, 0, 0,
                              parent, nullptr, GetModuleHandle(nullptr), nullptr);
+        SetWindowSubclass(parent, settings, 1, 0);
         for (HWND window : {panel, nextButton, cancelButton}) SetWindowSubclass(window, paint, 1, 0);
     }
     percent = phase == Phase::installed ? 100 : 0;

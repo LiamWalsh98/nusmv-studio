@@ -43,6 +43,9 @@ function Save-Stage($window, $name) {
         if (![SetupWindow]::PrintWindow($window, $dc, 2)) { throw 'Cannot capture setup' }
     } finally { $graphics.ReleaseHdc($dc); $graphics.Dispose() }
     $bitmap.Save((Join-Path $images.FullName "$name.png"), [Drawing.Imaging.ImageFormat]::Png)
+    # Sample the paper color inside the left margin, below the title bar.
+    $paper = $bitmap.GetPixel([int]($bitmap.Width * 0.022), [int]($bitmap.Height * 0.18))
+    if (($paper.GetBrightness() -gt 0.5) -ne ($name -eq 'light')) { throw "Wrong app color mode on $name" }
     # The legacy NSIS header and page must never cover the artwork.
     foreach ($ratio in 0.12, 0.39, 0.52, 0.68) {
         $y = [int]($bitmap.Height * $ratio)
@@ -85,12 +88,15 @@ try {
     $process = Start-Process $installer -PassThru
     $window = Wait-Stage $process 'Downloaded'
     Save-Stage $window 'light'
+    Set-ItemProperty $theme -Name AppsUseLightTheme -Type DWord -Value 0
+    if (![SetupWindow]::PostMessage($window, 0x001A, 0, 0)) { throw 'Cannot signal a theme change' }
+    $window = Wait-Stage $process 'Downloaded'
+    Save-Stage $window 'switched-to-dark'
     Click-Button $window 2
     Wait-Exit $process 1
     if (Get-StudioRegistration) { throw 'Cancel installed the app' }
     Write-Host 'Cancel left the application uninstalled'
 
-    Set-ItemProperty $theme -Name AppsUseLightTheme -Type DWord -Value 0
     $process = Start-Process $installer -PassThru
     $window = Wait-Stage $process 'Downloaded'
     Save-Stage $window 'downloaded'
