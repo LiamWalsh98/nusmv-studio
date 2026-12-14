@@ -22,9 +22,11 @@ public static class SetupWindow {
 '@
 
 $installer = (Get-Item 'release/distribution/*-x64.exe').FullName
-$folder = Join-Path $env:RUNNER_TEMP 'Setup tests\NuSMV Studio'
-$editor = Join-Path $folder 'NuSMV Studio.exe'
-$uninstaller = Join-Path $folder 'Uninstall NuSMV Studio.exe'
+$registration = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+function Get-StudioRegistration {
+    Get-ItemProperty -Path $registration | Where-Object DisplayName -like 'NuSMV Studio*'
+}
+if (Get-StudioRegistration) { throw 'Studio is already installed on the runner' }
 $images = New-Item -Path (Join-Path $env:RUNNER_TEMP 'setup-screens') -ItemType Directory -Force
 $theme = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
 $previous = Get-ItemPropertyValue -Path $theme -Name AppsUseLightTheme -ErrorAction SilentlyContinue
@@ -78,16 +80,16 @@ function Wait-Exit($process, $expected = 0) {
 }
 try {
     Set-ItemProperty $theme -Name AppsUseLightTheme -Type DWord -Value 1
-    $process = Start-Process $installer -ArgumentList "/D=$folder" -PassThru
+    $process = Start-Process $installer -PassThru
     $window = Wait-Stage $process 'Downloaded'
     Save-Stage $window 'light'
     Click-Button $window 2
     Wait-Exit $process 1
-    if (Test-Path $editor) { throw 'Cancel installed the app' }
+    if (Get-StudioRegistration) { throw 'Cancel installed the app' }
     Write-Host 'Cancel left the application uninstalled'
 
     Set-ItemProperty $theme -Name AppsUseLightTheme -Type DWord -Value 0
-    $process = Start-Process $installer -ArgumentList "/D=$folder" -PassThru
+    $process = Start-Process $installer -PassThru
     $window = Wait-Stage $process 'Downloaded'
     Save-Stage $window 'downloaded'
     Click-Button $window 1
@@ -97,15 +99,25 @@ try {
     Save-Stage $window 'installed'
     Click-Button $window 1
     Wait-Exit $process
+    $info = Get-StudioRegistration
+    Write-Host "Registered uninstall: $($info.QuietUninstallString)"
+    if ($info.QuietUninstallString -notmatch '^"([^"]+)" /currentuser /S$') { throw 'Missing per-user uninstall registration' }
+    $uninstaller = $Matches[1]
+    $folder = Split-Path $uninstaller
+    $editor = Join-Path $folder 'NuSMV Studio.exe'
     if (!(Test-Path $editor) -or !(Test-Path $uninstaller)) { throw 'Missing application or uninstaller' }
     Write-Host 'Interactive installation completed'
 
-    Wait-Exit (Start-Process $installer -ArgumentList "/S --updated /D=$folder" -PassThru)
-    if (!(Test-Path $editor)) { throw 'Update lost the installation' }
+    Wait-Exit (Start-Process $installer -ArgumentList '/S --updated' -PassThru)
+    if (!(Test-Path $editor) -or (Get-StudioRegistration).QuietUninstallString -ne $info.QuietUninstallString) { throw 'Update lost the installation' }
     Write-Host 'Silent update completed'
-    Wait-Exit (Start-Process $uninstaller -ArgumentList '/S' -PassThru)
-    for ($i = 0; $i -lt 100 -and (Test-Path $editor); $i++) { Start-Sleep -Milliseconds 200 }
-    if (Test-Path $editor) { throw 'Uninstall left the executable behind' }
+    Wait-Exit (Start-Process $uninstaller -ArgumentList '/currentuser /S' -PassThru)
+    for ($i = 0; $i -lt 200 -and ((Test-Path $editor) -or (Get-StudioRegistration)); $i++) { Start-Sleep -Milliseconds 200 }
+    if ((Test-Path $editor) -or (Get-StudioRegistration)) {
+        Get-ChildItem -Path $folder -ErrorAction SilentlyContinue | Select-Object Name, LastWriteTime
+        Get-StudioRegistration | Select-Object DisplayName, QuietUninstallString
+        throw 'Uninstall left the application or registration behind'
+    }
     Write-Host 'Uninstall completed'
 } finally {
     if ($null -ne $previous) { Set-ItemProperty $theme -Name AppsUseLightTheme -Type DWord -Value $previous }
