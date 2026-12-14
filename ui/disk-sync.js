@@ -1,8 +1,46 @@
 import { labelText, setLabel } from './labels.js';
+import * as monaco from 'monaco-editor/editor/editor.api.js';
 
 const $ = id => document.getElementById(id);
 const warnings = { changed: 'File changed', missing: 'File deleted', unavailable: 'File unavailable' };
 const textOf = file => (file.bom ? '\uFEFF' : '') + file.model.getValue();
+
+// Compare snapshots. Do not attach either pane to the editor's live model,
+// undo stack, diagnostics, or recovery journal.
+function compareVersions(disk, edits) {
+  const original = monaco.editor.createModel(disk, 'nusmv');
+  const modified = monaco.editor.createModel(edits, 'nusmv');
+  let diff, view;
+  function dispose() {
+    diff?.dispose();
+    // Cancel any outstanding worker comparison before removing its inputs.
+    view?.dispose();
+    $('conflict-diff').replaceChildren();
+    original.dispose();
+    modified.dispose();
+  }
+  try {
+    const lines = Math.max(original.getLineCount(), modified.getLineCount());
+    $('conflict-diff').style.setProperty('--compare-height', Math.min(440, 20 * lines + 36) + 'px');
+    diff = monaco.editor.createDiffEditor($('conflict-diff'), {
+      automaticLayout: true, readOnly: true, originalEditable: false, domReadOnly: true,
+      renderSideBySide: true, useInlineViewWhenSpaceIsLimited: false, enableSplitViewResizing: false,
+      ignoreTrimWhitespace: false, renderOverviewRuler: false, renderMarginRevertIcon: false,
+      minimap: {enabled: false}, contextmenu: false, scrollBeyondLastLine: false,
+      lineNumbersMinChars: 3, fontSize: 13, lineHeight: 20, tabSize: 2, detectIndentation: false,
+      fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--code-font'),
+      originalAriaLabel: $('conflict-compare').querySelector('span').textContent,
+      modifiedAriaLabel: $('conflict-compare').querySelector('span + span').textContent,
+    });
+    view = diff.createViewModel({original, modified});
+    diff.setModel(view);
+    diff.revealFirstDiff();
+    return dispose;
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+}
 
 // All renderer document commands (including watch notifications) are ordered
 // with tab switches. Keystrokes can still occur while a disk read is pending.
@@ -119,8 +157,19 @@ export function connectDisk({studio, documents, current, editor, serial, isDirty
     $('overwrite-file').hidden = state.kind === 'unavailable';
     setLabel($('overwrite-file'), state.kind === 'missing' ? 'Recreate' : 'Overwrite');
     dialog.returnValue = '';
+    const compare = $('conflict-compare');
+    compare.hidden = state.kind !== 'changed';
     dialog.showModal();
+    let dispose;
+    if (!compare.hidden) {
+      try { dispose = compareVersions(state.text, textOf(file)); }
+      catch (error) {
+        compare.hidden = true;
+        notify(labelText('Could not compare the two versions. ', messageOf(error)));
+      }
+    }
     await new Promise(resolve => dialog.addEventListener('close', resolve, {once: true}));
+    dispose?.();
     if (dialog.returnValue === 'reload') return reload(file, state);
     if (dialog.returnValue === 'copy') return save(true, file);
     if (dialog.returnValue === 'overwrite') return save(false, file, {revision: state.revision});

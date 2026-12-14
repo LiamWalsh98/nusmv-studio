@@ -21,7 +21,8 @@ const errors = [];
 let app, page;
 async function launch(...files) {
   app = await _electron.launch({
-    executablePath: binary || electron, args: ['--user-data-dir=' + profile, ...(binary ? [] : ['.']), ...files],
+    executablePath: binary || electron, args: ['--disable-breakpad', '--disable-crash-reporter',
+      '--user-data-dir=' + profile, ...(binary ? [] : ['.']), ...files],
     env: {...process.env, HOME: root, USERPROFILE: root},
   });
   page = await app.firstWindow();
@@ -65,7 +66,13 @@ try {
   await edit('local edits');
   await writeFile(file, model('outside edits'));
   await save();
+  const diff = page.locator('#conflict-diff');
+  await diff.locator('.original .view-line').filter({hasText: 'outside edits'}).first().waitFor();
+  await diff.locator('.modified .view-line').filter({hasText: 'local edits'}).first().waitFor();
+  await diff.locator('.char-insert, .line-insert').first().waitFor({state: 'attached'});
+  if (process.env.STUDIO_CONFLICT_SHOT) await page.locator('#conflict-dialog').screenshot({path:process.env.STUDIO_CONFLICT_SHOT});
   await choose('cancel');
+  await diff.locator('.monaco-diff-editor').waitFor({state: 'detached'});
   await expectText('local edits');
   assert.equal(await readFile(file, 'utf8'), model('outside edits'));
   await warning().click();
@@ -77,9 +84,12 @@ try {
   await expectText('local edits');
   await writeFile(file, model('unreviewed'));
   await warning().click();
+  // The native disk read is asynchronous. Start the second write only
+  // after Studio presents the first revision to the user.
+  await diff.locator('.original .view-line').filter({hasText: 'unreviewed'}).first().waitFor();
   await writeFile(file, model('newer'));
   await choose('overwrite');
-  await page.locator('#conflict-dialog').waitFor();
+  await diff.locator('.original .view-line').filter({hasText: 'newer'}).first().waitFor();
   assert.equal(await readFile(file, 'utf8'), model('newer'));
   await choose('overwrite');
   await saved();
@@ -88,6 +98,7 @@ try {
   await rm(file);
   await warning().waitFor();
   await warning().click();
+  assert.equal(await diff.isVisible(), false);
   assert.equal(await page.locator('#reload-file').isVisible(), false);
   await choose('overwrite');
   await saved();
@@ -128,12 +139,33 @@ try {
 
   await edit('discard at window close');
   await copies('discard at window close');
+  // A renderer failure leaves the main process alive. Verify that the same
+  // window reopens with its recovery copy and a working editor.
+  await app.evaluate(async ({BrowserWindow}) => {
+    const view = BrowserWindow.getAllWindows()[0].webContents;
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(Error('Editor did not restart')), 15000);
+      view.once('did-finish-load', () => {clearTimeout(timeout); resolve();});
+      view.forcefullyCrashRenderer();
+    });
+    await view.executeJavaScript(`new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(Error('Renderer did not restore the draft')), 12000);
+      function check() {
+        if (document.querySelector('.document-tab.is-current.is-dirty') &&
+            document.querySelector('#editor .view-lines')?.textContent.replaceAll('\\u00a0', ' ').includes('discard at window close')) {
+          clearTimeout(timeout);
+          resolve(true);
+        } else requestAnimationFrame(check);
+      }
+      check();
+    })`);
+  });
   await app.evaluate(({dialog}) => { dialog.showMessageBoxSync = () => 1; });
   await app.close();
   app = null;
   await copies();
   assert.deepEqual(errors, []);
-  console.log('Verified atomic external replace, save races, reload undo, recreate, crash recovery, Save As, and explicit discard.');
+  console.log('Verified side-by-side comparison, external writes, reload undo, recreate, main and renderer recovery, Save As, and discard.');
 } finally {
   if (app) {
     await app.evaluate(({dialog}) => { dialog.showMessageBoxSync = () => 1; }).catch(() => {});

@@ -341,6 +341,13 @@ input {
 #disk-warning .icon { width: 13px; height: 13px; }
 #disk-warning:hover { background: var(--hover); }
 #conflict-dialog { width: min(520px, calc(100vw - 40px)); }
+#conflict-dialog:has(#conflict-compare:not([hidden])) { width: min(1080px, calc(100vw - 56px)); }
+#conflict-dialog form { grid-template-columns: minmax(0, 1fr); }
+#conflict-compare { border: 1px solid var(--border); margin-bottom: 12px; overflow: hidden; }
+.conflict-head { display: grid; grid-template-columns: 1fr 1fr; background: var(--panel-head); border-bottom: 1px solid var(--border); }
+.conflict-head span { padding: 7px 12px; font-weight: 600; }
+.conflict-head span + span { border-left: 1px solid var(--border); }
+#conflict-diff { height: clamp(130px, var(--compare-height, 440px), 100dvh - 320px); }
 #conflict-dialog .dialog-actions { flex-wrap: wrap; }
 .close-document { position: relative; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border-radius: 3px; }
 .close-document:hover { background: var(--hover); }

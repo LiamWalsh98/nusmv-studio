@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { renameSync, rmSync, watchFile, unwatchFile } from 'node:fs';
-import { chmod, link, lstat, mkdir, open, readFile, readdir, realpath, rename, rm } from 'node:fs/promises';
+import { constants, renameSync, rmSync, watchFile, unwatchFile } from 'node:fs';
+import { chmod, copyFile, link, lstat, mkdir, open, readFile, readdir, realpath, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 const limit = 16 * 1024 * 1024;
@@ -36,6 +36,16 @@ async function staged(file, text, commit) {
   } finally { await rm(temporary, {force: true}); }
 }
 
+// Commit a new file without ever replacing a competing writer. Volumes such
+// as exFAT cannot create a hard link, but support exclusive file creation.
+async function createNew(temporary, file) {
+  try { await link(temporary, file); }
+  catch (error) {
+    if (!['ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'ENOSYS', 'EXDEV'].includes(error.code)) throw error;
+    await copyFile(temporary, file, constants.COPYFILE_EXCL);
+  }
+}
+
 // The native Save dialog owns overwrite confirmation. Refuse a changed or
 // replaced destination between confirmation and committing the finished file.
 export async function writeExport(file, data) {
@@ -46,7 +56,7 @@ export async function writeExport(file, data) {
   const before = await inspect();
   if (before && !before.isFile()) throw Error('Choose a regular file.');
   await staged(file, data, async temporary => {
-    if (!before) return link(temporary, file);
+    if (!before) return createNew(temporary, file);
     const after = await inspect();
     if (!after?.isFile() || before.ino !== after.ino || before.mtimeMs !== after.mtimeMs || before.size !== after.size)
       throw Error('The destination changed during export. Choose it again.');
@@ -64,7 +74,7 @@ export async function saveVersion(file, text, expected) {
     if (disk.text === text) return { revision: disk.revision };
     if (disk.revision !== expected) return { conflict: true };
     if (expected === null) {
-      try { await link(temporary, file); }
+      try { await createNew(temporary, file); }
       catch (error) {
         if (error.code === 'EEXIST') return { conflict: true };
         throw error;
@@ -121,7 +131,12 @@ export class DraftStore {
     }
     for (const name of files) {
       if (/^\.studio-[0-9a-f-]+\.tmp$/.test(name)) {
-        await rm(path.join(this.folder, name), {force: true}).catch(() => {});
+        // A recovery scan can overlap an in-progress snapshot. Only reclaim
+        // abandoned staging files, never one whose writer may still commit.
+        const temporary = path.join(this.folder, name);
+        const info = await lstat(temporary).catch(() => null);
+        if (info?.isFile() && Date.now() - info.mtimeMs > 3600_000)
+          await rm(temporary, {force: true}).catch(() => {});
         continue;
       }
       const id = path.basename(name, '.json');

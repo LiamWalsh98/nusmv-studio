@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -88,6 +88,19 @@ test('recovery restores ordered drafts and tracks the pre-crash revision across 
   store.forget(scratch);
   await store.write(scratch, 'late arrival', 1);
   assert.equal((await store.read()).drafts.length, 0);
+});
+
+test('a recovery scan cleans abandoned snapshots without removing a concurrent write', async t => {
+  const {doc, store} = await fixture(t);
+  await store.write(doc, 'committed', 0);
+  const current = path.join(store.folder, '.studio-' + randomUUID() + '.tmp');
+  const abandoned = path.join(store.folder, '.studio-' + randomUUID() + '.tmp');
+  await writeFile(current, 'in progress');
+  await writeFile(abandoned, 'interrupted');
+  await utimes(abandoned, 1, 1);
+  assert.equal((await store.read()).drafts[0].text, 'committed');
+  assert.equal(await readFile(current, 'utf8'), 'in progress');
+  await assert.rejects(stat(abandoned), {code: 'ENOENT'});
 });
 
 test('an invalid recovery record does not discard other work or attach a stray path', async t => {
