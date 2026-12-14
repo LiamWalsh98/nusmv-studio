@@ -25,7 +25,7 @@ import { ThemeStore } from './theme-store.mjs';
 import { defaultAppearance, resolveAppearance } from './theme-options.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Workspace, contains } from './workspace.mjs';
-import { DraftStore, diskState, observeDocument, readVersion, restoreSession, saveVersion } from './documents.mjs';
+import { DraftStore, diskState, observeDocument, readVersion, restoreSession, saveVersion, writeExport } from './documents.mjs';
 import { EngineManager } from './engine.mjs';
 import { runModel } from './checker.mjs';
 
@@ -310,6 +310,12 @@ handle('contextMenu', async (surface, context = {}) => {
     ] : [];
     let items;
     switch (surface) {
+      case 'exportGraph':
+        items = [action('SVG image…', 'svg'), action('PNG image…', 'png'), separator, action('Graphviz DOT…', 'dot')];
+        break;
+      case 'exportTrace':
+        items = [action('CSV table…', 'csv'), action('JSON trace…', 'json')];
+        break;
       case 'graphField':
         items = [action('Go to Declaration', 'declaration')];
         break;
@@ -643,6 +649,31 @@ documentCommand('save', async (id, text, saveAs, overwrite) => {
     await updateDraft(doc, null);
   }
   return metadata(doc);
+});
+documentCommand('exportFile', async (id, extension, data, property) => {
+  const doc = requireDocument(id);
+  const trace = ['json', 'csv'].includes(extension);
+  if (!trace && !['svg', 'png', 'dot'].includes(extension)) throw Error('Unknown export format.');
+  if (extension === 'png' ? !(data instanceof Uint8Array) : typeof data !== 'string') throw Error('Invalid export data.');
+  if (!data.length || Buffer.byteLength(data) > 64 * 1024 * 1024) throw Error('Cannot export this file size.');
+  const name = doc.path ? path.parse(doc.path).name : 'model';
+  const folder = doc.path ? path.dirname(doc.path) : doc.folder || app.getPath('documents');
+  const suffix = trace ? '-trace' + (Number.isSafeInteger(property) ? '-' + property : '') : '-graph';
+  const picked = await dialog.showSaveDialog(win, {
+    defaultPath: path.join(folder, name + suffix + '.' + extension),
+    title: uiLabel(trace ? 'Export counterexample' : 'Export graph'),
+    buttonLabel: uiLabel('Export'),
+    filters: [{name: extension.toUpperCase(), extensions: [extension]}],
+    properties: ['createDirectory', 'showOverwriteConfirmation'],
+  });
+  if (picked.canceled) return null;
+  const file = picked.filePath;
+  if (path.extname(file).toLowerCase() !== '.' + extension) throw Error('Use a .' + extension + ' file for this export.');
+  const target = path.join(await realpath(path.dirname(file)), path.basename(file));
+  if ([...documents.values()].some(other => other.path && !path.relative(other.path, target)))
+    throw Error('This file is open in Studio. Choose a different name.');
+  await writeExport(target, data);
+  return path.basename(file);
 });
 ipcMain.on('dirty', (event, value) => {
   if (trusted(event)) setDirty(value === true);

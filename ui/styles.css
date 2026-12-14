@@ -887,10 +887,15 @@ summary.row:hover {
 }
 
 .trace-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-bottom: 8px;
   color: var(--text-muted);
   font-size: 12px;
 }
+.trace-title .tool { flex: none; }
 
 .trace-steps {
   display: grid;

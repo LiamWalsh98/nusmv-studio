@@ -21,6 +21,7 @@ const commands = [
   'closeDocument',
   'externalDocument',
   'save',
+  'exportFile',
   'draft',
   'diskState',
   'acceptDisk',

@@ -34,6 +34,9 @@ import { buildTraceWalk } from './trace-walk.js';
 import { createGraphView } from './graph.js';
 import { createStateInspector } from './state-inspector.js';
 import { parseCheckOutput } from './nusmv-output.js';
+import { graphPattern } from './app-icon.js';
+import { graphDOT, graphPNG, graphSVG } from './export-graph.js';
+import { traceCSV, traceJSON } from './export-trace.js';
 import './styles.css';
 import './appearance.css';
 
@@ -822,8 +825,12 @@ function traceView(spec) {
     visits.push(h('li', {class: 'step' + (stateOrInput.kind === 'input' ? ' is-input' : '')}, toggle, row, contents));
   }
   return h('div', { class: 'trace' },
-    h('div', { class: 'trace-title' }, labelText(trace.title ? '' : 'Counterexample', trace.title, ` · ${states} state${states === 1 ? '' : 's'}`),
-      h('span', { class: 'trace-scope', hidden: '' }, labelText(' · Showing trace transitions only'))),
+    h('div', { class: 'trace-title' },
+      h('span', {}, labelText(trace.title ? '' : 'Counterexample', trace.title, ` · ${states} state${states === 1 ? '' : 's'}`),
+        h('span', { class: 'trace-scope', hidden: '' }, labelText(' · Showing trace transitions only'))),
+      h('button', { type: 'button', class: 'tool is-small export-trace', 'aria-label': 'Export counterexample',
+        labelTitle: 'Export counterexample', 'aria-haspopup': 'menu',
+        onclick: () => exportResult(spec, specIndex + 1).catch(reportWorkspaceError) }, icon('arrow-down-to-line'))),
     h('ol', { class: 'trace-steps' }, ...visits));
 
 }
@@ -1231,6 +1238,7 @@ function renderGraphChrome() {
   const graph = displayed;
   const status = traceSelection || graph?.kind === 'counterexample' ? 'ready' : graphState.status;
   const hasNodes = Boolean(graph?.nodes.length);
+  $('export-graph').disabled = !hasNodes;
   const message = $('graph-message');
   const warning = $('graph-warning');
   const missing = engine.status === 'missing';
@@ -1267,6 +1275,40 @@ function firstLine(text = '') {
 $('zoom-in').addEventListener('click', () => graphView.zoomBy(1.25));
 $('zoom-out').addEventListener('click', () => graphView.zoomBy(0.8));
 $('zoom-fit').addEventListener('click', () => graphView.fit());
+$('export-graph').addEventListener('click', () => exportResult().catch(reportWorkspaceError));
+
+function graphPalette() {
+  const root = document.documentElement, style = getComputedStyle(root);
+  const color = name => style.getPropertyValue('--' + name).trim();
+  const {background, glow} = root.dataset;
+  return {
+    paper: color('plot') || color('bg'), ink: color('text'), muted: color('text-muted'),
+    fill: color('node-fill'), stroke: color('node-stroke'), edge: color('edge'),
+    accent: color('accent-fill') || color('accent'), glow: glow === 'true',
+    pattern: graphPattern(background, color(background === 'scanlines' ? 'node-stroke' : 'text')),
+    initial: labelText('Initial').textContent,
+  };
+}
+
+async function exportResult(spec, property) {
+  const file = doc;
+  const graph = displayed;
+  const format = await studio.contextMenu(spec ? 'exportTrace' : 'exportGraph');
+  if (!format || doc !== file || (spec ? !check.specs?.includes(spec) : graph !== displayed)) return;
+  let data;
+  if (spec) data = format === 'csv' ? traceCSV(spec) : traceJSON(spec);
+  else {
+    const overview = graphView.overviewGeometry();
+    if (!overview) return;
+    if (format === 'dot') data = graphDOT(overview);
+    else {
+      const image = graphSVG(overview, graphPalette());
+      data = format === 'png' ? await graphPNG(image) : image.text;
+    }
+  }
+  const name = await studio.exportFile(file.id, format, data, property);
+  if (name) notify(labelText('Exported ', name), 'success');
+}
 
 // ---------------------------------------------------------------- Engine & updates
 
