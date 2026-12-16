@@ -3,8 +3,6 @@ import path from 'node:path';
 import electron from 'electron';
 import { _electron } from 'playwright-core';
 
-// Process starts, renderer restarts and filesystem operations can stall
-// together on a hosted Windows runner. Keep normal interaction timers short.
 export const nativeTimeout = process.platform === 'win32' && process.env.GITHUB_ACTIONS ? 60000 : 15000;
 
 export async function waitForStudio(locator) {

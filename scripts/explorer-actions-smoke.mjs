@@ -62,8 +62,6 @@ const input = () => page.locator('#project-tree').getByRole('textbox');
 const saved = () => new Workspace(profile, root).state;
 const trashCalls = () => app.evaluate(() => globalThis.trashCalls);
 
-// Record callbacks before clicking. Start the response deadline only after
-// Playwright finishes locating the entry and dispatching the click.
 function responseFor(key) {
   return app.evaluate(async (_, {key, timeout}) => {
     const choice = globalThis.choice;
