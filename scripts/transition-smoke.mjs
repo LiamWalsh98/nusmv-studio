@@ -2,12 +2,9 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { _electron } from 'playwright-core';
-import electron from 'electron';
+import { launchStudio } from './launch-test.mjs';
 
 const home = await mkdtemp(path.join(tmpdir(), 'nusmv-transitions-'));
-const env = { ...process.env, HOME: home, USERPROFILE: home };
-delete env.ELECTRON_RUN_AS_NODE;
 const file = path.join(home, 'Switch.smv');
 let app;
 try {
@@ -24,10 +21,7 @@ ASSIGN
 LTLSPEC F Light
 `);
   const binary = process.argv[2];
-  app = await _electron.launch({
-    executablePath: binary || electron, env,
-    args: ['--user-data-dir=' + path.join(home, 'profile'), ...(binary ? [] : ['.']), file],
-  });
+  app = await launchStudio({ home, binary, files: [file] });
   const page = await app.firstWindow();
   page.setDefaultTimeout(10000);
   const errors = [];

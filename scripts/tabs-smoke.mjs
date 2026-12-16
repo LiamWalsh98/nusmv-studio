@@ -2,13 +2,10 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { _electron } from 'playwright-core';
-import electron from 'electron';
+import { launchStudio } from './launch-test.mjs';
 
-delete process.env.ELECTRON_RUN_AS_NODE;
 const binary = process.argv[2];
 const dir = await mkdtemp(path.join(tmpdir(), 'nusmv-tabs-'));
-const profile = path.join(dir, 'profile');
 const alpha = path.join(dir, 'alpha.smv');
 const beta = path.join(dir, 'beta.smv');
 const draft = path.join(dir, 'draft.smv');
@@ -21,11 +18,7 @@ let app, page;
 const errors = [];
 
 async function launch(files = []) {
-  app = await _electron.launch({
-    executablePath: binary || electron,
-    env: { ...process.env, HOME: dir, USERPROFILE: dir },
-    args: ['--user-data-dir=' + profile, ...(binary ? [] : ['.']), ...files],
-  });
+  app = await launchStudio({ home: dir, binary, files });
   page = await app.firstWindow();
   page.setDefaultTimeout(12000);
   page.on('pageerror', error => errors.push(error.message));

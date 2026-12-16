@@ -32,6 +32,23 @@ import { runModel } from './checker.mjs';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const page = path.join(root, 'dist/ui/index.html');
 const mac = process.platform === 'darwin';
+// Only the desktop tests opt in, with their own isolated Electron profile.
+const backgroundTest = process.env.STUDIO_BACKGROUND_TEST === '1' && app.commandLine.hasSwitch('user-data-dir');
+if (backgroundTest) {
+  if (mac) app.setActivationPolicy('accessory');
+  // Native dialogs can activate a hidden app. Tests supply their own answers
+  // to expected prompts. Fail the process rather than show any other prompt.
+  const fail = error => {
+    console.error('Studio background test failed:', error);
+    app.exit(1);
+  };
+  process.on('uncaughtException', fail);
+  dialog.showErrorBox = (title, message) => fail(title + ' — ' + message);
+  for (const method of ['showMessageBox', 'showMessageBoxSync', 'showOpenDialog', 'showSaveDialog']) {
+    dialog[method] = () => fail('Unexpected dialog: ' + method);
+  }
+  Menu.prototype.popup = () => fail('Unexpected native menu');
+}
 const trashLabel = process.platform === 'win32' ? 'Move to Recycle Bin' : 'Move to Trash';
 const releases = 'https://github.com/LiamWalsh98/nusmv-studio/releases';
 let nonchalance = false;
@@ -160,7 +177,7 @@ let waitingForFirstFrame = false;
 handle('interfaceReady', () => {
   if (!waitingForFirstFrame) return;
   waitingForFirstFrame = false;
-  win.show();
+  if (!backgroundTest) win.show();
 });
 
 function openWindow() {
@@ -174,8 +191,11 @@ function openWindow() {
     titleBarOverlay: mac ? true : { height: 52, color: '#00000000' },
     ...(mac ? { trafficLightPosition: { x: 16, y: 19 } } : { autoHideMenuBar: true }),
     show: false,
+    focusable: !backgroundTest,
+    skipTaskbar: backgroundTest,
     backgroundColor: windowBackground(),
     webPreferences: {
+      backgroundThrottling: !backgroundTest,
       preload: path.join(root, 'preload.cjs'),
       sandbox: true,
       contextIsolation: true,
@@ -758,7 +778,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', (_, args, cwd) => {
     for (const file of modelArgs(args.slice(1))) queueFile(path.resolve(cwd, file));
     if (!win) return openWindow();
-    if (waitingForFirstFrame) return;
+    if (waitingForFirstFrame || backgroundTest) return;
     if (win.isMinimized()) win.restore();
     win.show();
     win.focus();

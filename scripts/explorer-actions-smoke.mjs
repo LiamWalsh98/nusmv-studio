@@ -2,11 +2,9 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { _electron } from 'playwright-core';
-import electron from 'electron';
+import { launchStudio } from './launch-test.mjs';
 import { Workspace } from '../workspace.mjs';
 
-delete process.env.ELECTRON_RUN_AS_NODE;
 const binary = process.argv[2];
 const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nusmv-explorer-')));
 const profile = path.join(root, 'profile');
@@ -24,11 +22,7 @@ const errors = [];
 let app, page;
 
 async function launch() {
-  app = await _electron.launch({
-    executablePath: binary || electron,
-    args: ['--user-data-dir=' + profile, ...(binary ? [] : ['.'])],
-    env: { ...process.env, HOME: root, USERPROFILE: root },
-  });
+  app = await launchStudio({ home: root, binary });
   page = await app.firstWindow();
   page.setDefaultTimeout(10000);
   page.on('pageerror', error => errors.push(error.message));

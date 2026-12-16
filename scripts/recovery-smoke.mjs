@@ -6,11 +6,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { _electron } from 'playwright-core';
-import electron from 'electron';
+import { launchStudio } from './launch-test.mjs';
 import { DraftStore } from '../documents.mjs';
 
-delete process.env.ELECTRON_RUN_AS_NODE;
 const binary = process.argv[2];
 const root = await realpath(await mkdtemp(path.join(tmpdir(), 'studio-recovery-')));
 const profile = path.join(root, 'profile');
@@ -35,11 +33,7 @@ async function crashApplication() {
   app = null;
 }
 async function launch(...files) {
-  app = await _electron.launch({
-    executablePath: binary || electron, args: ['--disable-breakpad', '--disable-crash-reporter',
-      '--user-data-dir=' + profile, ...(binary ? [] : ['.']), ...files],
-    env: {...process.env, HOME: root, USERPROFILE: root},
-  });
+  app = await launchStudio({ home: root, binary, files });
   page = await app.firstWindow();
   page.setDefaultTimeout(12000);
   page.on('pageerror', e => errors.push(e.message));

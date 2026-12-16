@@ -2,10 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { _electron } from 'playwright-core';
-import electron from 'electron';
+import { launchStudio } from './launch-test.mjs';
 
-delete process.env.ELECTRON_RUN_AS_NODE;
 const [executable, guidance, queue, ...orderedModels] = process.argv.slice(2);
 const profile = await mkdtemp(path.join(tmpdir(), 'nusmv-check-options-'));
 const model = path.join(profile, 'two.smv');
@@ -15,11 +13,7 @@ await writeFile(
 );
 let app;
 try {
-  app = await _electron.launch({
-    executablePath: executable || electron,
-    env: {...process.env, HOME: profile, USERPROFILE: profile},
-    args: ['--user-data-dir=' + profile, ...(executable ? [] : ['.']), model],
-  });
+  app = await launchStudio({ home: profile, binary: executable, files: [model] });
   const page = await app.firstWindow();
   const status = page.locator('#status-check');
   async function open(file) {

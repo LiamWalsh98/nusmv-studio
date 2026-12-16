@@ -2,11 +2,9 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { _electron } from 'playwright-core';
-import electron from 'electron';
+import { launchStudio } from './launch-test.mjs';
 import { referenceLegend } from '../language/semantic-legend.js';
 
-delete process.env.ELECTRON_RUN_AS_NODE;
 const dir = await mkdtemp(path.join(tmpdir(), 'nusmv-complete-'));
 const file = path.join(dir, 'signals.smv');
 const base =
@@ -14,12 +12,7 @@ const base =
 await writeFile(file, base + 'INIT lamp');
 let app;
 try {
-  const executablePath = process.argv[2] || electron;
-  app = await _electron.launch({
-    executablePath,
-    env: {...process.env, HOME: dir, USERPROFILE: dir},
-    args: ['--user-data-dir=' + dir, ...(process.argv[2] ? [] : ['.']), file],
-  });
+  app = await launchStudio({ home: dir, binary: process.argv[2], files: [file] });
   const page = await app.firstWindow();
   page.setDefaultTimeout(10000);
   page.on('pageerror', (e) => console.error(e));

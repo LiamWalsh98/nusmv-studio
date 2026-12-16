@@ -2,13 +2,10 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { _electron } from 'playwright-core';
-import electron from 'electron';
+import { launchStudio } from './launch-test.mjs';
 
 const binary = process.argv[2];
 const root = await realpath(await mkdtemp(path.join(tmpdir(), 'studio-export-')));
-const env = {...process.env, HOME: root, USERPROFILE: root};
-delete env.ELECTRON_RUN_AS_NODE;
 const file = path.join(root, 'switch.smv');
 const model = [
   'MODULE main', 'IVAR clear : boolean; tick : boolean;', 'VAR light : boolean;',
@@ -19,8 +16,7 @@ const model = [
 let app;
 try {
   await writeFile(file, model);
-  app = await _electron.launch({executablePath: binary || electron, env,
-    args: ['--user-data-dir=' + path.join(root, 'profile'), ...(binary ? [] : ['.']), file]});
+  app = await launchStudio({ home: root, binary, files: [file] });
   const page = await app.firstWindow();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));

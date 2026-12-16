@@ -2,23 +2,18 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import electron from 'electron';
-import { _electron } from 'playwright-core';
-import { buttonStyles, defaultTheme, presets } from '../theme-options.mjs';
+import { launchStudio } from './launch-test.mjs';
+import { buttonStyles, presets } from '../theme-options.mjs';
 
 const home = await mkdtemp(path.join(tmpdir(), 'nusmv-appearance-'));
 const binary = process.argv[2];
-const env = { ...process.env, HOME: home, USERPROFILE: home };
-delete env.ELECTRON_RUN_AS_NODE;
 const model = path.join(home, 'SignalSwitch.smv');
 const dotfile = path.join(home, '.nusmv-studio-themes.json');
 let app, page;
 const errors = [];
 
 async function launch() {
-  app = await _electron.launch({ executablePath: binary || electron, env, args: [
-    '--user-data-dir=' + path.join(home, 'profile'), ...(binary ? [] : ['.']), model,
-  ] });
+  app = await launchStudio({ home, binary, files: [model] });
   page = await app.firstWindow();
   page.on('pageerror', err => errors.push(err.message));
   page.on('console', msg => {
@@ -117,8 +112,12 @@ try {
   }
   assert.deepEqual((await page.locator('#theme-preset optgroup').first().locator('option').allTextContents()).slice(0, 5),
     ['Mojave Amber', 'Vault Green', 'Quantum Cyan', 'Sierra Mist', 'Vibecoded-core']);
-  assert.equal(await page.locator('#theme-preset').inputValue(), defaultTheme);
-  assert.equal(await page.getByRole('radio').count(), 18);
+  assert.equal(await page.locator('#theme-preset').inputValue(), 'Mojave Amber');
+  for (const [group, name] of [['Color mode', 'System'], ['Graph background', 'Scan lines'], ['Button style', 'Outlined']]) {
+    const choices = page.getByRole('group', {name: group, exact: true});
+    assert.equal(await choices.getByRole('radio', {checked: true}).count(), 1);
+    assert.ok(await choices.getByRole('radio', {name, exact: true}).isChecked());
+  }
   assert.equal(await page.locator('#engine-card .icon').count(), 0);
   assert.equal(await page.locator('#theme-background .pattern[data-background="contours"]').evaluate(el => getComputedStyle(el,'::before').maskImage.includes('contours')), true);
   assert.equal(await page.locator('html').getAttribute('data-background'), 'scanlines');
@@ -165,7 +164,7 @@ try {
   assert.ok(await reset.isEnabled());
   assert.deepEqual(await appearanceBounds(), presetBounds);
   await reset.click();
-  await page.waitForFunction(() => document.querySelector('#theme-reset .playing-icon')?.getAnimations({subtree:true}).length > 0);
+  await page.waitForFunction(() => document.querySelector('#theme-reset .icon')?.getAnimations({subtree:true}).length > 0);
   await page.waitForFunction(() => document.querySelector('#theme-reset').disabled);
   assert.deepEqual(await appearanceBounds(), presetBounds);
   await select('preset', 'Mojave Amber', 'theme');
