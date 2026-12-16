@@ -7,7 +7,9 @@ npm ci
 npm start
 ```
 
-For a licensed build, run `npx jiggicons login` on your build machine. Set `STUDIO_ICON_SET=jiggicons` before you build or package the app. The CLI downloads missing icons to `ui/jiggicons/`, which Git ignores. The build bundles the selected icons and animations into the editor. Both icon sets work offline. The app needs no license key.
+If you change the grammar in `src/editor/language/nusmv.langium`, run `npm run generate:language` and then `npm test`. The generator uses Langium CLI 4.2.1.
+
+For a licensed build, run `npx jiggicons login` on your build machine. Set `STUDIO_ICON_SET=jiggicons` before you build or package the app. The CLI downloads missing icons to `.cache/jiggicons/`, which Git ignores. The build bundles the selected icons and animations into the editor. Both icon sets work offline. The app needs no license key.
 
 Run `npm run package` to create a desktop build for the current host in `release/`. The packaged editor, graph and model checker have been exercised on Apple Silicon macOS, Windows Server 2025 x64 (NuSMV 2.7.1), and Ubuntu 24.04 x64 (NuSMV 2.7.0). The Apple Silicon package includes GMP for the compatible Mac engine. On other systems, the upstream engine may require additional system libraries.
 
@@ -15,7 +17,7 @@ On macOS, quit Studio and run `npm run install:mac` after packaging to replace t
 
 On Linux, install `bsdtar` (the `libarchive-tools` package on Ubuntu) for the archive tests. Run `npm test` with NuSMV on PATH. Set the NUSMV environment variable to test a specific executable.
 
-Run `node scripts/smoke.mjs "<path to packaged executable>"` to test the editor with NuSMV. Run `node scripts/icons-smoke.mjs "<path to packaged executable>"` to test icons and animations offline. Use the same `STUDIO_ICON_SET` as the build. These tests use hidden windows and temporary profiles. Unexpected dialogs fail the test and write to the log.
+Run `node tests/integration/smoke.js "<path to packaged executable>"` to test the editor with NuSMV. Run `node tests/integration/icons-smoke.js "<path to packaged executable>"` to test icons and animations offline. Use the same `STUDIO_ICON_SET` as the build. These tests use hidden windows and temporary profiles. Unexpected dialogs fail the test and write to the log.
 
 ## Build the Windows installer
 

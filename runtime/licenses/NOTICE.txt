@@ -14,8 +14,8 @@ code and changes to that code.
 
 To get the corresponding source, open
 https://github.com/LiamWalsh98/nusmv-studio/releases and download the
-source archive for the version in Studio's Settings. See the language/
-directory and ui/nusmv.monarch.js. Build instructions are in docs/build.md.
+source archive for the version in Studio's Settings. See src/editor/language/
+and src/editor/nusmv.monarch.js. Build instructions are in docs/build.md.
 
 Icons
 -----

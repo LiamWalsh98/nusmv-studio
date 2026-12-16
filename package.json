@@ -7,14 +7,15 @@
   "license": "MIT",
   "author": "Liam Walsh <31578496+LiamWalsh98@users.noreply.github.com>",
   "type": "module",
-  "main": "main.mjs",
+  "main": "src/main/index.js",
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "start": "npm run build && node scripts/start.mjs",
-    "package": "npm run build && node scripts/package.mjs",
-    "test": "node --test *.test.mjs",
-    "install:mac": "node scripts/install-mac.mjs",
-    "package:release": "npm run build && electron-builder --publish never && node scripts/make-dmg.mjs"
+    "build": "node scripts/build.js",
+    "generate:language": "npx --yes --package=langium-cli@4.2.1 langium generate && node scripts/normalize-language.js",
+    "start": "npm run build && node scripts/start.js",
+    "package": "npm run build && node scripts/package.js",
+    "test": "node --test \"tests/unit/*.test.js\"",
+    "install:mac": "node scripts/install-mac.js",
+    "package:release": "npm run build && electron-builder --publish never && node scripts/make-dmg.js"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",
@@ -54,9 +55,11 @@
     "files": [
       "LICENSE",
       "assets/icon*.png",
-      "*.mjs",
-      "!*.test.mjs",
-      "preload.cjs",
+      "src/main/**/*",
+      "src/engine/**/*",
+      "src/workspace/**/*",
+      "src/themes/**/*",
+      "src/shared/**/*",
       "dist/ui/**/*",
       "runtime/**/*"
     ],
