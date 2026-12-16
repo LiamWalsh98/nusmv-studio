@@ -9,15 +9,13 @@ Edit SMV models, check properties with NuSMV, and step through counterexamples o
 
 ## Install
 
-[Download NuSMV Studio](https://github.com/LiamWalsh98/nusmv-studio/releases/latest).
+| Platform | Download v0.4.0 | Installation |
+| --- | --- | --- |
+| macOS · Apple Silicon | [DMG](https://github.com/LiamWalsh98/nusmv-studio/releases/download/v0.4.0/NuSMV-Studio-0.4.0-arm64.dmg) | Open the DMG. Drag **NuSMV Studio** to **Applications**. |
+| Windows · x64 | [EXE](https://github.com/LiamWalsh98/nusmv-studio/releases/download/v0.4.0/NuSMV-Studio-0.4.0-x64.exe) | Run the EXE. Select **Install**, then **Finish**. |
+| Linux · x64 | [AppImage](https://github.com/LiamWalsh98/nusmv-studio/releases/download/v0.4.0/NuSMV-Studio-0.4.0-x86_64.AppImage) | Give the AppImage execute permission and run it. |
 
-| Platform | Installation |
-| --- | --- |
-| macOS · Apple Silicon | Open the DMG. Drag **NuSMV Studio** to **Applications**. |
-| Windows · x64 | Run the EXE. Select **Install**, then **Finish**. |
-| Linux · x64 | Give the AppImage execute permission and run it. |
-
-The Windows installer is unsigned. The Mac app has an ad hoc signature and is not notarized. Both systems may show a warning. Each release includes a `SHA256SUMS` file for checking downloads.
+The Windows installer is unsigned. The Mac app has an ad hoc signature and is not notarized. Both systems may show a warning. The [latest release](https://github.com/LiamWalsh98/nusmv-studio/releases/latest) includes a `SHA256SUMS` file for checking downloads.
 
 ## Check a model
 
