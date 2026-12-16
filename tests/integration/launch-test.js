@@ -5,6 +5,12 @@ import { _electron } from 'playwright-core';
 
 export const nativeTimeout = process.platform === 'win32' && process.env.GITHUB_ACTIONS ? 60000 : 15000;
 
+if (process.env.GITHUB_ACTIONS) {
+  setTimeout(() => {
+    throw new Error(`Desktop scenario exceeded two minutes: ${path.basename(process.argv[1])}`);
+  }, 120_000).unref();
+}
+
 export async function waitForStudio(locator) {
   const start = Date.now();
   await locator.waitFor({ timeout: nativeTimeout });

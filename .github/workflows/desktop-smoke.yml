@@ -135,7 +135,8 @@ jobs:
           for scenario in tests/integration/smoke.js tests/integration/*-smoke.js; do
             if [[ "$scenario" == tests/integration/update-smoke.js && "$RUNNER_OS" != macOS ]]; then continue; fi
             echo "::group::$scenario"
-            if ! "${display[@]}" node "$scenario" "$STUDIO_APP"; then
+            if ! DEBUG=pw:api "${display[@]}" node "$scenario" "$STUDIO_APP" 2>"$RUNNER_TEMP/desktop.log"; then
+              tail -80 "$RUNNER_TEMP/desktop.log"
               echo "::error::Failed $scenario"
               failed=1
             fi
