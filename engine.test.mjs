@@ -180,6 +180,9 @@ test(
     writeFileSync(notNusmv, 'hello');
 
     await assert.rejects(new EngineManager(userData).choose(notNusmv));
+    writeFileSync(notNusmv, '#!/bin/sh\necho "Another program 1.0"\n');
+    chmodSync(notNusmv, 0o755);
+    await assert.rejects(new EngineManager(userData).choose(notNusmv));
     const binary = fakeNusmv(mkdtempSync(join(scratch, 'chosen-')), '2.5.4');
     assert.deepEqual(await new EngineManager(userData).choose(binary), {
       version: '2.5.4',

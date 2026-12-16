@@ -31,14 +31,15 @@ test('trace JSON includes the original assignments and an independent snapshot o
   assert.equal(result.formula, spec.formula);
   assert.equal(result.logic, 'LTL');
   assert.equal(result.steps.length, 6);
-  for (const [index, {values, ...record}] of result.steps.entries()) {
-    assert.deepEqual(record, spec.trace.steps[index]);
-    if (record.kind === 'state') assert.deepEqual(Object.keys(values), ['clock', 'status']);
-    else assert.deepEqual(Object.keys(values), ['reset', 'tick']);
-  }
-  assert.equal(result.steps[1].values.tick, 'FALSE');
-  assert.equal(result.steps[3].values.tick, 'TRUE');
-  assert.deepEqual(result.steps[0].values, result.steps[4].values);
+  assert.deepEqual(result.steps.map(({values, ...record}) => record), spec.trace.steps);
+  assert.deepEqual(result.steps.map(step => step.values), [
+    {clock: '-1', status: 'FALSE'},
+    {reset: 'TRUE', tick: 'FALSE'},
+    {clock: '0', status: 'FALSE'},
+    {reset: 'TRUE', tick: 'TRUE'},
+    {clock: '-1', status: 'FALSE'},
+    {reset: 'FALSE', tick: 'TRUE'},
+  ]);
 });
 
 test('CSV quotes delimiters and escapes spreadsheet formulas without altering the JSON', () => {

@@ -40,12 +40,15 @@ test('automatic download stages once and respects the latest install preference 
 });
 
 test('missing public feed and failed downloads never trigger an install', async () => {
-  const {service, updater} = fixture({autoDownload:true, autoInstall:true});
+  const {service, updater, installs} = fixture({autoDownload:true, autoInstall:true});
+  const quit = {preventDefault() { assert.fail('A failed update blocked quitting'); }};
   updater.downloadUpdate = async () => { throw Error('Checksum mismatch'); };
   await service.check();
   assert.equal(service.state.phase, 'error');
-  assert.equal(service.installOnQuit(null, false), false);
+  assert.equal(service.installOnQuit(quit, false), false);
   updater.checkForUpdates = async () => { throw Object.assign(Error(), {code:'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND'}); };
   await service.check();
   assert.match(service.state.message, /No public update/);
+  assert.equal(service.installOnQuit(quit, false), false);
+  assert.deepEqual(installs, []);
 });

@@ -4,6 +4,12 @@ import { runModel } from './checker.mjs';
 const binary = process.env.NUSMV || 'NuSMV';
 const source =
   'MODULE main\nVAR lamp : boolean;\nASSIGN init(lamp) := FALSE; next(lamp) := !lamp;\n';
+
+function labeledEdges({ nodes, edges }) {
+  const labels = new Map(nodes.map(node => [node.id, node.label]));
+  return edges.map(({ from, to }) => [labels.get(from), labels.get(to)]).sort();
+}
+
 test('checker returns property outcomes and the counterexample', async () => {
   const { output, code } = await runModel(
     binary,
@@ -20,7 +26,9 @@ test('graph contains the two reachable valuations and both directions', async ()
     'lamp = FALSE',
     'lamp = TRUE',
   ]);
-  assert.deepEqual(edges.map((e) => e.from + e.to).sort(), ['12', '21']);
+  assert.deepEqual(labeledEdges({ nodes, edges }), [
+    ['lamp = FALSE', 'lamp = TRUE'], ['lamp = TRUE', 'lamp = FALSE'],
+  ]);
   assert.deepEqual(nodes.filter(n => n.initial).map(n => n.label), ['lamp = FALSE']);
   assert.ok(nodes.every(n => !n.terminal));
 });
@@ -51,10 +59,9 @@ test('a finite path keeps both transitions and only its dead end has a terminal 
 VAR phase : {idle, running, done};
 INIT phase = idle
 TRANS (phase = idle & next(phase) = running) | (phase = running & next(phase) = done)`, true);
-  const labels = new Map(graph.nodes.map(node => [node.id, node.label]));
   assert.deepEqual(graph.nodes.filter(n => n.initial).map(n => n.label), ['phase = idle']);
   assert.deepEqual(graph.nodes.filter(n => n.terminal).map(n => n.label), ['phase = done']);
-  assert.deepEqual(graph.edges.map(e => [labels.get(e.from), labels.get(e.to)]).sort(), [
+  assert.deepEqual(labeledEdges(graph), [
     ['phase = idle', 'phase = running'], ['phase = running', 'phase = done'],
   ]);
 });
@@ -94,7 +101,8 @@ ASSIGN init(x) := 0; next(x) := (x + 1) mod ${maximum + 1};
 test('a 128-state cycle draws every fair transition', async () => {
   const result = await runModel(binary, counter(127), true);
   assert.equal(result.nodes.length, 128);
-  assert.equal(result.edges.length, 128);
+  const cycle = Array.from({ length: 128 }, (_, i) => ['x = ' + i, 'x = ' + ((i + 1) % 128)]);
+  assert.deepEqual(labeledEdges(result), cycle.sort());
 });
 test('an oversized cycle reports the full state count with no partial graph', async () => {
   const result = await runModel(binary, counter(1023), true);
