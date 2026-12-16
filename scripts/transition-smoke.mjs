@@ -69,15 +69,16 @@ LTLSPEC F Light
   assert.match(await outgoing.innerText(), /Guard +!Reset & Toggle/);
   assert.equal(await outgoing.locator('.state-transition').count(), 2);
   const loop = outgoing.locator('.transition-entry').filter({ hasText: 'Self-loop' });
+  const choice = loop.locator('.transition-fact').filter({ hasText: 'Toggle = TRUE' });
   await loop.locator('summary').click();
-  await loop.locator('.transition-fact').filter({ hasText: 'Toggle = TRUE' }).waitFor();
+  await choice.waitFor();
   assert.equal(await off.getAttribute('aria-pressed'), 'true');
   await loop.locator('summary').click();
+  await choice.waitFor({ state: 'hidden' });
   await screenshot('walker-dark');
   await page.emulateMedia({ colorScheme: 'light' });
   await page.waitForFunction(() => document.documentElement.dataset.mode === 'light');
-  await page.waitForFunction(() =>
-    !document.getElementById('state-inspector').getAnimations({subtree: true}).some(a => a.playState === 'running'));
+  await outgoing.getByText('!Reset & Toggle', { exact: true }).waitFor();
   await screenshot('walker-light');
   await outgoing.locator('.state-transition').filter({ hasText: 'Light = TRUE' }).click();
   assert.equal(await on.getAttribute('aria-pressed'), 'true');
