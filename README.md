@@ -17,6 +17,8 @@ Edit SMV models, check properties with NuSMV, and step through counterexamples o
 | Windows · x64 | Run the EXE. Select **Install**, then **Finish**. |
 | Linux · x64 | Give the AppImage execute permission and run it. |
 
+The Windows installer is unsigned. The Mac app has an ad hoc signature and is not notarized. Both systems may show a warning. Each release includes a `SHA256SUMS` file for checking downloads.
+
 ## Check a model
 
 1. Open **Settings** and install NuSMV, or select your existing NuSMV executable.
