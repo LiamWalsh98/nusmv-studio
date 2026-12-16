@@ -8,31 +8,9 @@ on:
 permissions:
   contents: read
 jobs:
-  renderer:
-    if: (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-test-')) && github.event.repository.private
-    runs-on: ubuntu-latest
-    # GitHub requires push access to read unpublished release assets.
-    permissions:
-      contents: write
-    steps:
-      - name: Read the renderer from the private draft
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="$GITHUB_REF_NAME"
-          if [[ "$tag" == v* ]]; then tag="desktop-test-${GITHUB_SHA:0:12}"; fi
-          gh release download "$tag" -R "$GITHUB_REPOSITORY" -p studio-renderer.tar.gz -p studio-renderer.sha256
-          sha256sum -c studio-renderer.sha256
-      - uses: actions/upload-artifact@v7
-        with:
-          name: studio-test-renderer
-          path: studio-renderer.tar.gz
-          retention-days: 1
   desktop:
-    needs: renderer
-    if: ${{ !cancelled() && needs.renderer.result != 'failure' }}
-    strategy:
+    if: github.event_name != 'push' || github.ref_type != 'tag'
+    strategy: &platforms
       fail-fast: false
       matrix:
         include:
@@ -44,13 +22,14 @@ jobs:
             app: release/distribution/mac-arm64/NuSMV Studio.app/Contents/MacOS/NuSMV Studio
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    defaults:
+    defaults: &shell
       run:
         shell: bash
     env:
-      PACKAGE: ${{ needs.renderer.result == 'success' || github.event_name == 'workflow_dispatch' }}
+      PACKAGE: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' }}
+      STUDIO_ICON_SET: lucide
       STUDIO_APP: ${{ matrix.app }}
-    steps:
+    steps: &desktop-steps
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -81,24 +60,45 @@ jobs:
           sudo apt-get install -y libarchive-tools
       - run: npm test
       - name: Build the renderer from source
-        if: needs.renderer.result != 'success'
+        if: env.STUDIO_ICON_SET == 'lucide'
         run: npm run build
-      - uses: actions/download-artifact@v8
-        if: needs.renderer.result == 'success'
-        with:
-          name: studio-test-renderer
-          path: ${{ runner.temp }}
-      - name: Unpack compiled renderer
-        if: needs.renderer.result == 'success'
+      - name: Read the compiled app directly from the unpublished draft
+        if: env.STUDIO_ICON_SET == 'jiggicons'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          tag="$GITHUB_REF_NAME"
+          if [[ "$tag" == v* ]]; then tag="desktop-test-${GITHUB_SHA:0:12}"; fi
+          test "$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
+          (
+            cd "$RUNNER_TEMP"
+            gh release download "$tag" -R "$GITHUB_REPOSITORY" -p studio-renderer.tar.gz -p studio-renderer.sha256
+            if [[ "$RUNNER_OS" == macOS ]]; then
+              shasum -a 256 -c studio-renderer.sha256
+            else
+              sha256sum -c studio-renderer.sha256
+            fi
+          )
           mkdir -p dist
           tar -xzf - -C dist < "$RUNNER_TEMP/studio-renderer.tar.gz"
+      - name: Check the renderer before packaging
+        run: node scripts/verify-renderer.mjs "$STUDIO_ICON_SET"
       - name: Build the native distribution
+        id: package
         if: env.PACKAGE == 'true'
         run: |
+          version=$(node -p 'require("./package.json").version')
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+            test "$GITHUB_REF_NAME" = "v$version"
           fi
+          # electron-builder uses the first prerelease identifier, e.g. rc.
+          channel=latest
+          if [[ "$version" == *-* ]]; then
+            channel="${version#*-}"
+            channel="${channel%%.*}"
+          fi
+          [[ "$channel" =~ ^[A-Za-z0-9-]+$ ]]
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
           npx --no-install electron-builder --publish never
       - name: Test the Windows wizard and silent upgrade
         if: runner.os == 'Windows' && env.PACKAGE == 'true'
@@ -121,11 +121,12 @@ jobs:
           sandbox="$(dirname "$STUDIO_APP")/chrome-sandbox"
           sudo chown root:root "$sandbox"
           sudo chmod 4755 "$sandbox"
-      - name: Exercise the packaged editor
+      - name: Verify offline icons and exercise the packaged editor
         if: env.PACKAGE == 'true'
         run: |
           display=()
           if [[ "$RUNNER_OS" == Linux ]]; then display=(xvfb-run -a); fi
+          "${display[@]}" node scripts/icons-smoke.mjs "$STUDIO_APP"
           "${display[@]}" node scripts/navigation-smoke.mjs "$STUDIO_APP"
       - name: Run the model checker and graph in the packaged app
         if: env.PACKAGE == 'true'
@@ -156,7 +157,7 @@ jobs:
           exit "$failed"
 
       - uses: actions/upload-artifact@v7
-        if: env.PACKAGE == 'true'
+        if: env.PACKAGE == 'true' && github.event_name != 'pull_request'
         with:
           name: distribution-${{ runner.os }}
           path: |
@@ -165,12 +166,32 @@ jobs:
             release/distribution/*.exe
             release/distribution/*.AppImage
             release/distribution/*.blockmap
-            release/distribution/latest*.yml
+            release/distribution/${{ steps.package.outputs.channel }}.yml
+            release/distribution/${{ steps.package.outputs.channel }}-mac.yml
+            release/distribution/${{ steps.package.outputs.channel }}-linux.yml
           if-no-files-found: error
           retention-days: 3
 
+  # Reading draft assets requires push access. Only tag pushes get this
+  # permission. Never upload a renderer-only artifact to a public workflow.
+  tagged-desktop:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    permissions:
+      contents: write
+    outputs:
+      channel: ${{ steps.package.outputs.channel }}
+    strategy: *platforms
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults: *shell
+    env:
+      PACKAGE: 'true'
+      STUDIO_ICON_SET: jiggicons
+      STUDIO_APP: ${{ matrix.app }}
+    steps: *desktop-steps
+
   release:
-    needs: desktop
+    needs: tagged-desktop
     if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -184,10 +205,13 @@ jobs:
       - name: Publish tested binaries
         env:
           GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ needs.tagged-desktop.outputs.channel }}
         run: |
           cd downloads
           version="${GITHUB_REF_NAME#v}"
-          for file in "NuSMV-Studio-$version-arm64.dmg" "NuSMV-Studio-$version-arm64.zip" "NuSMV-Studio-$version-x64.exe" "NuSMV-Studio-$version-x86_64.AppImage" latest.yml latest-mac.yml latest-linux.yml; do test -s "$file"; done
+          for file in "NuSMV-Studio-$version-arm64.dmg" "NuSMV-Studio-$version-arm64.zip" "NuSMV-Studio-$version-x64.exe" "NuSMV-Studio-$version-x86_64.AppImage" "$CHANNEL.yml" "$CHANNEL-mac.yml" "$CHANNEL-linux.yml"; do test -s "$file"; done
           sha256sum NuSMV-Studio-* > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "NuSMV Studio $version" --notes "Download the DMG for Apple Silicon, the EXE installer for Windows x64, or the AppImage for Linux x64." ./*
+          flags=()
+          if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" "${flags[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --title "NuSMV Studio $version" --notes "Download the DMG for Apple Silicon, the EXE installer for Windows x64, or the AppImage for Linux x64." ./*
           gh release delete "desktop-test-${GITHUB_SHA:0:12}" --repo "$GITHUB_REPOSITORY" --yes

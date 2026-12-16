@@ -323,7 +323,7 @@ input {
 .tab-filename { max-width: 175px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .document-tab .icon { width: 13px; height: 13px; }
 .document-tab.has-conflict [role=tab] .icon {
-  --icon: url(assets/icons/warning.svg) !important;
+  --icon: var(--icon-warning);
   color: var(--warn);
 }
 #disk-warning {
@@ -1330,7 +1330,7 @@ dialog[open] {
   height: 14px;
   transform: translateY(-50%) rotate(90deg);
   background-color: currentColor;
-  mask: url("assets/icons/chevron-right.svg") center / contain no-repeat;
+  mask: var(--icon-chevron-right) center / contain no-repeat;
   pointer-events: none;
 }
 

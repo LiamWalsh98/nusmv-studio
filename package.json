@@ -56,7 +56,7 @@
       "*.mjs",
       "!*.test.mjs",
       "preload.cjs",
-      "dist/**/*",
+      "dist/ui/**/*",
       "runtime/**/*"
     ],
     "mac": {

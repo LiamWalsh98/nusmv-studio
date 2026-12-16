@@ -1,13 +1,13 @@
 import { play, stop, toSvg } from 'jiggicons';
-import * as definitions from './jiggicons/index.js';
+import artwork from 'studio-icon-data';
+import { installIconMasks } from './icon-masks.js';
 
-const artwork = new Map(Object.values(definitions).map(icon => [icon.id, icon]));
+installIconMasks(toSvg);
 const timers = new WeakMap();
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 function animateIcon(host, control) {
-  const name = /\/([\w-]+)\.svg/.exec(host.style.getPropertyValue('--icon'))?.[1];
-  const icon = artwork.get(name);
+  const icon = artwork[host.dataset.icon];
   if (!icon || reducedMotion.matches) return;
   clearTimeout(timers.get(host));
   stop(host);

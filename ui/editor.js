@@ -74,7 +74,7 @@ function messageOf(error) {
 function icon(name, className = '') {
   const span = document.createElement('span');
   span.className = `icon ${className}`.trim();
-  span.style.setProperty('--icon', `url(assets/icons/${name}.svg)`);
+  span.dataset.icon = name;
   span.setAttribute('aria-hidden', 'true');
   return span;
 }
@@ -602,7 +602,7 @@ function renderCheck() {
   const running = check.status === 'running';
   $('check-options').disabled = running;
   $('run').classList.toggle('is-running', running);
-  $('run-icon').style.setProperty('--icon', `url(assets/icons/${running ? 'stop' : 'play'}.svg)`);
+  $('run-icon').dataset.icon = running ? 'stop' : 'play';
   setLabel($('run-label'), running ? 'Stop' : 'Check');
   labelAttribute($('run'), 'title', running ? 'Stop the running check' : 'Check all specifications');
   $('spec-count').textContent = check.status === 'done' && check.specs.length ? String(check.specs.length) : '';
@@ -957,8 +957,7 @@ for (const tab of [$('tab-properties'), $('tab-output')]) {
 
 // ---------------------------------------------------------------- Graph
 
-// status: loading | ready | failed. `graph` is the last good result, kept on
-// screen (dimmed) while a newer request is pending or after it fails.
+// Keep the last successful graph visible while a new request is pending or fails.
 let graphState = { status: 'loading', graph: null };
 const graphRun = latest();
 let displayed = null;
