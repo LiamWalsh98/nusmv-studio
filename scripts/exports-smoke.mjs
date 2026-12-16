@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { launchStudio } from './launch-test.mjs';
+import { launchStudio, waitForStudio } from './launch-test.mjs';
 
 const binary = process.argv[2];
 const root = await realpath(await mkdtemp(path.join(tmpdir(), 'studio-export-')));
@@ -21,7 +21,7 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.setDefaultTimeout(15000);
-  await page.locator('.graph-edge-label').first().waitFor();
+  await waitForStudio(page.locator('.graph-edge-label').first());
   await page.locator('#run').click();
   await page.locator('.visit-select').first().click();
   await page.locator('#trace-position').waitFor();

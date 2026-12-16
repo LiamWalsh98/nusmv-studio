@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { launchStudio } from './launch-test.mjs';
+import { launchStudio, waitForStudio } from './launch-test.mjs';
 
 const home = await mkdtemp(path.join(tmpdir(), 'nusmv-transitions-'));
 const file = path.join(home, 'Switch.smv');
@@ -42,7 +42,7 @@ LTLSPEC F Light
       bounds);
     await writeFile(path.join(process.env.NUSMV_GRAPH_SHOTS, 'transitions-' + name + '.png'), Buffer.from(png, 'base64'));
   }
-  await off.waitFor();
+  await waitForStudio(off);
   const from = await off.getAttribute('data-id'), to = await on.getAttribute('data-id');
   const activate = graph.locator(`.graph-edge[data-from="${from}"][data-to="${to}"]`);
   assert.equal(await graph.locator('.graph-edge').count(), 4);

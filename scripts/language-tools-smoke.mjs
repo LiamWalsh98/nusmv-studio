@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { launchStudio } from './launch-test.mjs';
+import { launchStudio, waitForStudio } from './launch-test.mjs';
 
 const home = await mkdtemp(path.join(tmpdir(), 'nusmv-language-tools-'));
 const file = path.join(home, 'signals.smv');
@@ -41,6 +41,7 @@ try {
       .sort((a, b) => a.offsetTop - b.offsetTop)
       .map(line => line.textContent.replaceAll('\u00a0', ' ').trimEnd()).join('\n') === expected, expected);
   }
+  await waitForStudio(lines.first());
   await expectText(saved);
   await lines.first().click();
   await page.keyboard.press(modifier + '+a');
@@ -113,9 +114,17 @@ try {
   const onSave = page.locator('#format-on-save');
   assert.equal(await onSave.isChecked(), false);
   await onSave.click();
+  assert.equal(await onSave.isChecked(), true);
   await page.keyboard.press('Escape');
+  await page.locator('#settings-dialog').waitFor({ state: 'hidden' });
   await page.locator('[data-command=save]').click();
-  await page.locator('.document-tab.is-current:not(.is-dirty)').waitFor();
+  try {
+    await waitForStudio(page.locator('.document-tab.is-current:not(.is-dirty)'));
+  } catch (error) {
+    const written = (await readFile(file, 'utf8')).replaceAll('\r\n', '\n');
+    console.error('Formatted text on disk:', written === formatted, 'Original text on disk:', written === saved);
+    throw error;
+  }
   await expectText(formatted);
   assert.equal((await readFile(file, 'utf8')).replaceAll('\r\n', '\n'), formatted);
   assert.deepEqual(errors, []);

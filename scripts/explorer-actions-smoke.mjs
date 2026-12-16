@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { launchStudio } from './launch-test.mjs';
+import { launchStudio, waitForStudio, nativeTimeout } from './launch-test.mjs';
 import { Workspace } from '../workspace.mjs';
 
 const binary = process.argv[2];
@@ -26,24 +26,24 @@ async function launch() {
   page = await app.firstWindow();
   page.setDefaultTimeout(10000);
   page.on('pageerror', error => errors.push(error.message));
-  await page.locator('#document-tabs [aria-selected=true]').waitFor();
+  await waitForStudio(page.locator('#document-tabs [aria-selected=true]'));
   await app.evaluate(({ Menu, dialog, shell }, { trash, first, second }) => {
     const fs = process.getBuiltinModule('fs/promises');
     const path = process.getBuiltinModule('path');
     Menu.prototype.popup = function(options) {
-      const { label, resolve } = globalThis.choice;
-      resolve(this.items.map(item => item.label));
+      const { label, menu } = globalThis.choice;
+      menu.resolve(this.items.map(item => item.label));
       this.items.find(item => item.label === label && item.enabled)?.click();
       options.callback();
     };
     dialog.showOpenDialog = async (_win, options) => {
-      const { folder, answer } = globalThis.choice;
-      answer(options);
+      const { folder, dialog } = globalThis.choice;
+      dialog.resolve(options);
       return folder ? { canceled: false, filePaths: [folder] } : { canceled: true, filePaths: [] };
     };
     dialog.showMessageBox = async (_win, options) => {
-      const { response, answer } = globalThis.choice;
-      answer(options);
+      const { response, dialog } = globalThis.choice;
+      dialog.resolve(options);
       return { response };
     };
     // Keep Trash operations inside the temporary test directory.
@@ -62,20 +62,23 @@ const input = () => page.locator('#project-tree').getByRole('textbox');
 const saved = () => new Workspace(profile, root).state;
 const trashCalls = () => app.evaluate(() => globalThis.trashCalls);
 
+// Record callbacks before clicking. Start the response deadline only after
+// Playwright finishes locating the entry and dispatching the click.
+function responseFor(key) {
+  return app.evaluate(async (_, {key, timeout}) => {
+    const choice = globalThis.choice;
+    const timer = setTimeout(() => choice[key].reject(Error('No ' + key + ' for ' + choice.label)), timeout);
+    try { return await choice[key].promise; }
+    finally { clearTimeout(timer); }
+  }, {key, timeout: nativeTimeout});
+}
+
 async function choose(file, label, options = {}) {
   await app.evaluate((_, params) => {
-    const choice = globalThis.choice = params;
-    choice.menu = new Promise(resolve => {
-      choice.resolve = resolve;
-      setTimeout(() => resolve([]), 4000);
-    });
-    choice.dialog = new Promise(resolve => {
-      choice.answer = resolve;
-      setTimeout(() => resolve(null), 4000);
-    });
+    globalThis.choice = { ...params, menu: Promise.withResolvers(), dialog: Promise.withResolvers() };
   }, { label, ...options });
   await entry(file).click({ button: 'right' });
-  const labels = await app.evaluate(() => globalThis.choice.menu);
+  const labels = await responseFor('menu');
   assert.ok(labels.includes(label), 'Missing menu item ' + label + ' in ' + labels.join(', '));
   return labels;
 }
@@ -87,13 +90,13 @@ async function submit(name) {
 
 async function move(source, folder) {
   await choose(source, 'Move…', { folder });
-  const dialog = await app.evaluate(() => globalThis.choice.dialog);
+  const dialog = await responseFor('dialog');
   assert.ok(dialog?.properties.includes('openDirectory'));
 }
 
 async function remove(source, response, fail = false) {
   await choose(source, trashCommand, { response, fail });
-  const dialog = await app.evaluate(() => globalThis.choice.dialog);
+  const dialog = await responseFor('dialog');
   assert.deepEqual(dialog?.buttons, ['Cancel', trashCommand]);
 }
 

@@ -3,6 +3,17 @@ import path from 'node:path';
 import electron from 'electron';
 import { _electron } from 'playwright-core';
 
+// Process starts, renderer restarts and filesystem operations can stall
+// together on a hosted Windows runner. Keep normal interaction timers short.
+export const nativeTimeout = process.platform === 'win32' && process.env.GITHUB_ACTIONS ? 60000 : 15000;
+
+export async function waitForStudio(locator) {
+  const start = Date.now();
+  await locator.waitFor({ timeout: nativeTimeout });
+  const elapsed = Date.now() - start;
+  if (elapsed > 4000) console.log(`Waited ${elapsed} ms for ${locator}`);
+}
+
 // Keep native windows hidden while Playwright exercises the real renderer.
 // Reuse the same profile within a test so restart and recovery still work.
 export async function launchStudio({ home, binary, files = [], offline = false }) {

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { launchStudio } from './launch-test.mjs';
+import { launchStudio, waitForStudio, nativeTimeout } from './launch-test.mjs';
 import { DraftStore } from '../documents.mjs';
 
 const binary = process.argv[2];
@@ -37,7 +37,7 @@ async function launch(...files) {
   page = await app.firstWindow();
   page.setDefaultTimeout(12000);
   page.on('pageerror', e => errors.push(e.message));
-  await page.locator('.document-tab.is-current').waitFor();
+  await waitForStudio(page.locator('.document-tab.is-current'));
 }
 async function expectText(note) {
   await page.waitForFunction(note => document.querySelector('#editor .view-lines')
@@ -151,25 +151,25 @@ try {
   console.log('Save As and discard passed. Terminating the renderer.');
   // A renderer failure leaves the main process alive. Verify that the same
   // window reopens with its recovery copy and a working editor.
-  await app.evaluate(async ({BrowserWindow}) => {
+  await app.evaluate(async ({BrowserWindow}, deadline) => {
     const view = BrowserWindow.getAllWindows()[0].webContents;
     await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(Error('Editor did not restart')), 15000);
+      const timeout = setTimeout(() => reject(Error('Editor did not restart')), deadline);
       view.once('did-finish-load', () => {clearTimeout(timeout); resolve();});
       view.forcefullyCrashRenderer();
     });
     await view.executeJavaScript(`new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(Error('Renderer did not restore the draft')), 12000);
+      const timeout = setTimeout(() => reject(Error('Renderer did not restore the draft')), ${deadline});
       function check() {
         if (document.querySelector('.document-tab.is-current.is-dirty') &&
             document.querySelector('#editor .view-lines')?.textContent.replaceAll('\\u00a0', ' ').includes('discard at window close')) {
           clearTimeout(timeout);
           resolve(true);
-        } else requestAnimationFrame(check);
+        } else setTimeout(check, 50);
       }
       check();
     })`);
-  });
+  }, nativeTimeout);
   await app.evaluate(({dialog}) => { dialog.showMessageBoxSync = () => 1; });
   console.log('Recovered the renderer. Closing the app normally.');
   await app.close();
