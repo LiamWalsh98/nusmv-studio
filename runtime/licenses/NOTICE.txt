@@ -1,0 +1,56 @@
+NuSMV Studio
+============
+
+The MIT license in the app's LICENSE file covers original Studio code.
+The following components keep their own licenses.
+
+NuSMV language support
+----------------------
+
+Studio adapts the grammar, language services and highlighting from
+https://github.com/LiamWalsh98/vscode-nusmv (EPL-1.0, NuSMV-plugin.txt).
+Liam Walsh adapted the plugin for Studio. The EPL applies to the plugin
+code and changes to that code.
+
+To get the corresponding source, open
+https://github.com/LiamWalsh98/nusmv-studio/releases and download the
+source archive for the version in Studio's Settings. See the language/
+directory and ui/nusmv.monarch.js. Build instructions are in docs/build.md.
+
+Icons
+-----
+
+The Studio logo adapts Lucide's Workflow icon. Source builds use Lucide
+controls by default. See Lucide.txt for the ISC and MIT notices.
+
+Licensed builds include Jiggicons artwork and motion for use in Studio.
+The MIT license does not cover these assets. See https://jiggicons.com/terms
+and the Jiggicons-LICENSE.md file in dist/ui/ of those builds.
+
+Monaco includes the unmodified Codicons font by Microsoft and contributors.
+https://github.com/microsoft/vscode-codicons
+Artwork licensed under Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Editor and runtime
+------------------
+
+Monaco and its dependencies are covered by Monaco.txt and
+Monaco-third-party.txt. See dist/ui/ for the Monaco Vim and CodeMirror
+license files. Completion-third-party.txt includes the Langium notices.
+
+DOMPurify by Cure53 and other contributors is distributed under the
+Apache License 2.0. Its text is at the start of Completion-third-party.txt.
+https://github.com/cure53/DOMPurify
+
+The following packages use the MIT permission notice and disclaimer in
+the app's LICENSE file, with their respective authors listed here.
+
+  lazy-val       Vladimir Krivosheev
+                 https://github.com/develar/lazy-val
+  xz-decompress  Tim Perry and contributors, based on Steve Sanderson's xzwasm
+                 https://github.com/httptoolkit/xz-decompress
+                 https://github.com/SteveSanderson/xzwasm
+
+See GMP.txt for GNU MP source, build and license information.
+Studio downloads the NuSMV executable separately from https://nusmv.fbk.eu/.

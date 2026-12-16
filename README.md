@@ -37,4 +37,4 @@ In the traffic light example, state 1.2 changes the light from red to green. One
 
 ## License
 
-The [MIT License](LICENSE) covers original Studio code. Code from the NuSMV language plugin retains its [EPL-1.0 license](runtime/licenses/NuSMV-plugin.txt). Third-party libraries and artwork retain their own licenses. See the [notices](runtime/licenses/) and [Jiggicons terms](ui/assets/icons/LICENSE.txt).
+The [MIT License](LICENSE) covers original Studio code. Code adapted from the NuSMV language plugin retains its [EPL-1.0 license](runtime/licenses/NuSMV-plugin.txt). See the [third-party notices](runtime/licenses/NOTICE.txt) for source links and icon licenses.

@@ -60,6 +60,8 @@ try {
   assert.equal(hits, 0);
   await page.locator('#app-download').click();
   await page.waitForFunction(() => document.querySelector('#app-note').classList.contains('is-error'));
+  assert.match(await page.locator('#app-note').textContent(), /sha512 checksum mismatch/i);
+  assert.equal(hits, 1, 'The corrupt update must reach the downloader');
   assert.equal(await page.locator('#app-install').isVisible(), false);
   assert.deepEqual(await positions(), initialPositions, 'update error shifted controls');
   corrupt = false;
