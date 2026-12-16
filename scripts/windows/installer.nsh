@@ -31,4 +31,30 @@
       nsDialogs::Show
     FunctionEnd
   !macroend
+!else
+  !macro customUnInstall
+    ; The default recursive removal drops the registration even if the EXE
+    ; is busy. Remove it first. Updates have their own rollback procedure.
+    ${IfNot} ${isUpdated}
+      Push $R0
+      studioRetryRemoval:
+        ; Allow up to five seconds for a transient file handle to close.
+        StrCpy $R0 25
+      studioRemoveExe:
+        ClearErrors
+        IfFileExists "$INSTDIR\${APP_EXECUTABLE_FILENAME}" 0 studioRemoved
+        Delete "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+        IfErrors 0 studioRemoved
+        IntOp $R0 $R0 - 1
+        ${If} $R0 == 0
+          MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY studioRetryRemoval
+          SetErrorLevel 1
+          Abort
+        ${EndIf}
+        Sleep 200
+        Goto studioRemoveExe
+      studioRemoved:
+        Pop $R0
+    ${EndIf}
+  !macroend
 !endif

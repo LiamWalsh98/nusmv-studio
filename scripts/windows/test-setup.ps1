@@ -165,6 +165,17 @@ try {
     if (!(Test-Path $alternateExe) -or $registered -ne ('"' + $alternateUninstaller + '" /currentuser /S')) {
         throw 'Update did not register the custom destination'
     }
+    # Deny deletion through the entire uninstall attempt. A failed removal
+    # must leave a working installation that the user can uninstall later.
+    $lock = [System.IO.File]::Open($alternateExe, 'Open', 'Read', 'ReadWrite')
+    try {
+        Start-Process $alternateUninstaller -ArgumentList '/currentuser /S' -Wait
+        if (!(Test-Path $alternateUninstaller) -or !(Test-Path "$alternate\resources\app\main.mjs") -or
+            (Get-StudioRegistration).QuietUninstallString -ne $registered) {
+            throw 'Uninstall stripped files or registration while the executable was locked'
+        }
+    } finally { $lock.Dispose() }
+    Write-Host 'Locked application stayed installed and registered'
     Remove-TestInstallation $alternateUninstaller
     Write-Host 'Custom install, update and uninstall completed'
 } finally {
