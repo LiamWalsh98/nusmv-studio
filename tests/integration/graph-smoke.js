@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { launchStudio } from './launch-test.js';
+import { editorTokens } from './monaco.js';
 
 const [binary, example] = process.argv.slice(2);
 const temp = await mkdtemp(path.join(tmpdir(), 'nusmv-graph-'));
@@ -456,22 +457,7 @@ try {
   );
   await openModel(traffic);
   assert.equal(await page.getByRole('button', { name: 'Link code and graph' }).count(), 0);
-  const modelEnum = page.locator('#editor .view-line').filter({ hasText: 'VAR phase' });
-  // Monaco may coalesce identically styled tokens in the same span.
-  const amber = await modelEnum.evaluate((el) => {
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    while (walker.nextNode()) {
-      const node = walker.currentNode,
-        at = node.textContent.indexOf('amber');
-      if (at < 0) continue;
-      const range = document.createRange();
-      range.setStart(node, at);
-      range.setEnd(node, at + 5);
-      const box = range.getBoundingClientRect();
-      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    }
-  });
-  assert.ok(amber);
+  const [amber] = await editorTokens(page, [{ prefix: 'VAR phase', word: 'amber' }]);
   await page.mouse.move(amber.x, amber.y, { steps: 4 });
   await page.waitForFunction(() => document.querySelectorAll('.graph-node.code-match').length === 1);
   assert.match(await page.locator('.graph-node.code-match').getAttribute('aria-label'), /lamp.phase = amber/);

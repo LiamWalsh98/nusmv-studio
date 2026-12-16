@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { launchStudio } from './launch-test.js';
+import { editorTokens } from './monaco.js';
 
 const home = await mkdtemp(path.join(tmpdir(), 'nusmv-nav-'));
 const source = [
@@ -64,21 +65,9 @@ try {
   assert.deepEqual(targets, [[1,8,'base'],[3,15,'inputA'],[3,8,'sensor'],[8,5,'inputA'],
     [8,23,'bank'],[6,8,'active'],[2,5,'mode'],[2,19,'busy'],[7,8,'active'],[6,8,'active'],null,[5,11,'threshold']]);
 
-  // Click a character, even when Monaco merges neighbouring tokens into one span.
   async function clickWord(line, word, options = {}) {
-    const token = page.locator('#editor .view-line').nth(line - 1)
-      .locator('span:not(:has(span))').filter({hasText: word}).last();
-    const position = await token.evaluate((el, word) => {
-      const offset = el.textContent.lastIndexOf(word);
-      if (offset < 0) throw Error('Missing token ' + word);
-      const range = document.createRange();
-      range.setStart(el.firstChild, offset);
-      range.setEnd(el.firstChild, offset + word.length);
-      const rect = range.getBoundingClientRect();
-      const bounds = el.getBoundingClientRect();
-      return {x: rect.x + rect.width / 2 - bounds.x, y: rect.y + rect.height / 2 - bounds.y};
-    }, word);
-    await token.click({...options, position});
+    const [{ x, y }] = await editorTokens(page, [{ line, word, last: true }]);
+    await page.mouse.click(x, y, options);
   }
   async function expectCursor(line, col) {
     const expected = 'Ln ' + line + ', Col ' + col;

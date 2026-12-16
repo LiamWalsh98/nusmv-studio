@@ -126,35 +126,17 @@ jobs:
           sandbox="$(dirname "$STUDIO_APP")/chrome-sandbox"
           sudo chown root:root "$sandbox"
           sudo chmod 4755 "$sandbox"
-      - name: Verify offline icons and exercise the packaged editor
-        if: env.PACKAGE == 'true'
-        run: |
-          display=()
-          if [[ "$RUNNER_OS" == Linux ]]; then display=(xvfb-run -a); fi
-          "${display[@]}" node tests/integration/icons-smoke.js "$STUDIO_APP"
-          "${display[@]}" node tests/integration/navigation-smoke.js "$STUDIO_APP"
-      - name: Run the model checker and graph in the packaged app
-        if: env.PACKAGE == 'true'
-        run: |
-          display=()
-          if [[ "$RUNNER_OS" == Linux ]]; then display=(xvfb-run -a); fi
-          "${display[@]}" node tests/integration/smoke.js "$STUDIO_APP"
-      - name: Exercise the project explorer and workspace restore
-        if: env.PACKAGE == 'true'
-        run: |
-          display=()
-          if [[ "$RUNNER_OS" == Linux ]]; then display=(xvfb-run -a -s '-screen 0 1600x1000x24'); fi
-          "${display[@]}" node tests/integration/workspace-smoke.js "$STUDIO_APP"
-      - name: Verify refactoring, recovery, file operations, guards and exports
+      - name: Run all packaged desktop scenarios
         if: env.PACKAGE == 'true'
         run: |
           display=()
           if [[ "$RUNNER_OS" == Linux ]]; then display=(xvfb-run -a -s '-screen 0 1600x1000x24'); fi
           failed=0
-          for scenario in language-tools recovery explorer-actions transition exports; do
+          for scenario in tests/integration/smoke.js tests/integration/*-smoke.js; do
+            if [[ "$scenario" == tests/integration/update-smoke.js && "$RUNNER_OS" != macOS ]]; then continue; fi
             echo "::group::$scenario"
-            if ! "${display[@]}" node "tests/integration/$scenario-smoke.js" "$STUDIO_APP"; then
-              echo "::error::Failed the $scenario test"
+            if ! "${display[@]}" node "$scenario" "$STUDIO_APP"; then
+              echo "::error::Failed $scenario"
               failed=1
             fi
             echo "::endgroup::"

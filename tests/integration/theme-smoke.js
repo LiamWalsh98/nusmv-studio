@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { launchStudio } from './launch-test.js';
+import { editorTokens } from './monaco.js';
 import { buttonStyles, presets } from '../../src/themes/theme-options.js';
 
 const home = await mkdtemp(path.join(tmpdir(), 'nusmv-appearance-'));
@@ -28,8 +29,6 @@ async function select(id, value, attr) {
   else await page.locator('#theme-' + id + ' label').filter({has: page.locator('input[value="' + value + '"]')}).click();
   await page.waitForFunction(([key, val]) => document.documentElement.dataset[key] === val, [attr, value]);
 }
-// Monaco can merge adjacent tokens into one DOM span. Read the rendered
-// glyph's color by column after each settings change and after a restart.
 async function verifyEditorPalette(preset, mode) {
   const c = preset[mode].base16;
   const samples = [
@@ -44,26 +43,7 @@ async function verifyEditorPalette(preset, mode) {
     word, prefix, color: 'rgb(' + hex.slice(1).match(/../g).map(byte => parseInt(byte, 16)).join(', ') + ')', style,
   }));
   try {
-    await page.waitForFunction(samples => {
-      const lines = [...document.querySelectorAll('#editor .view-line')];
-      return samples.every(({ word, prefix, color, style }) => {
-        const line = lines.find(row => {
-          const text = row.textContent.replaceAll('\u00a0', ' ');
-          return text.startsWith(prefix) && text.includes(word);
-        });
-        if (!line) return false;
-        let column = line.textContent.replaceAll('\u00a0', ' ').indexOf(word);
-        for (const span of line.querySelectorAll('span[class*="mtk"]')) {
-          if (column < span.textContent.length) {
-            const rendered = getComputedStyle(span);
-            return rendered.color === color && (style !== 'bold' || Number(rendered.fontWeight) >= 600) &&
-              (style !== 'italic' || rendered.fontStyle === 'italic');
-          }
-          column -= span.textContent.length;
-        }
-        return false;
-      });
-    }, samples, { timeout: 5000 });
+    await editorTokens(page, samples);
   } catch (cause) {
     throw new Error('Incorrect editor colors or styles in ' + preset.name + ' (' + mode + ')', { cause });
   }
