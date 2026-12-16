@@ -11,7 +11,7 @@ const binary = process.argv[2];
 const home = await mkdtemp(path.join(tmpdir(), 'studio-icons-'));
 let app;
 try {
-  app = await launchStudio({ home, binary, offline: true });
+  app = await launchStudio({ home, binary, offline: true, keepHidden: true });
   const page = await app.firstWindow();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));

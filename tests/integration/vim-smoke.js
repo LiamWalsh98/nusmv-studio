@@ -28,6 +28,7 @@ async function mode(name) {
   await page.waitForFunction(name => document.querySelector('#vim-status').textContent.includes('--' + name + '--'), name, { timeout: 5000 });
 }
 async function command(text) {
+  await page.waitForFunction(() => document.getElementById('editor').contains(document.activeElement));
   await page.keyboard.press('Shift+Semicolon');
   await page.locator('#vim-status input').waitFor();
   await page.keyboard.type(text);

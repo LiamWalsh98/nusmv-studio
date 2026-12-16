@@ -1,9 +1,10 @@
 import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import electron from 'electron';
 import { _electron } from 'playwright-core';
 
 export const nativeTimeout = process.platform === 'win32' && process.env.GITHUB_ACTIONS ? 60000 : 15000;
+const isolatedDisplay = process.env.GITHUB_ACTIONS === 'true' &&
+  process.env.RUNNER_ENVIRONMENT === 'github-hosted' && ['linux', 'win32'].includes(process.platform);
 
 if (process.env.GITHUB_ACTIONS) {
   setTimeout(() => {
@@ -18,7 +19,7 @@ export async function waitForStudio(locator) {
   if (elapsed > 4000) console.log(`Waited ${elapsed} ms for ${locator}`);
 }
 
-export async function launchStudio({ home, binary, files = [], offline = false }) {
+export async function launchStudio({ home, binary, files = [], offline = false, keepHidden = false }) {
   if (binary) {
     const resources = process.platform === 'darwin' ? '../Resources' : 'resources';
     const root = path.join(path.dirname(await realpath(binary)), resources, 'app');
@@ -43,7 +44,7 @@ export async function launchStudio({ home, binary, files = [], offline = false }
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.JIGGICONS_LICENSE_KEY;
   const app = await _electron.launch({
-    executablePath: binary || electron,
+    executablePath: binary || (await import('electron')).default,
     args: [
       '--disable-breakpad', '--disable-crash-reporter',
       '--user-data-dir=' + path.join(home, 'profile'),
@@ -56,5 +57,10 @@ export async function launchStudio({ home, binary, files = [], offline = false }
   app.process().stderr?.on('data', bytes => {
     if (bytes.includes('Studio background test failed:')) process.stderr.write(bytes);
   });
+  if (isolatedDisplay && !keepHidden) {
+    const window = await app.browserWindow(await app.firstWindow());
+    await window.evaluate(win => win.showInactive());
+    await window.dispose();
+  }
   return app;
 }
