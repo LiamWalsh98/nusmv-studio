@@ -1,6 +1,32 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { focusedLayout, walkMotion } from './ui/focus-layout.js';
+import { transitionPositions } from './ui/transition-positions.js';
+
+test('labels use free space in large graphs and crowded neighborhoods, with priority for guards', () => {
+  const metrics = new Map(), nodes = new Map(), paths = [], edges = [];
+  for (let i = 0; i < 40; i++) {
+    const y = i * 96 - 1920;
+    const from = 'start' + i, to = 'end' + i;
+    for (const [id, x] of [[from, -95], [to, 95]]) {
+      nodes.set(id, [x, y, 1]);
+      metrics.set(id, {halfWidth: 48, lines: 2});
+    }
+    paths.push([-95, y, 0, y, 95, y, 1]);
+    edges.push({from, to, kind: 'guard', caption: 'request & idle'});
+  }
+  const scene = {target: {nodes, paths}, edges, metrics};
+  assert.equal(transitionPositions(scene, null).size, edges.length);
+  for (const edge of edges) edge.from = 'hub';
+  assert.equal(transitionPositions(scene, {id: 'hub'}).size, edges.length);
+  const first = edges[0];
+  edges.unshift({...first, kind: 'change', caption: 'level 1 → 2'});
+  paths.unshift(paths[0]);
+  const labels = transitionPositions(scene, null);
+  assert.equal(labels.get(1).text, first.caption);
+  for (const [i, a] of labels) for (const [j, b] of labels)
+    if (i !== j) assert.ok(Math.abs(a.x - b.x) >= a.width + b.width || Math.abs(a.y - b.y) >= 16);
+});
 
 function walker(pairs) {
   const edges = pairs.map(([from, to]) => ({ from, to }));

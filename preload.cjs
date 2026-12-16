@@ -10,6 +10,7 @@ const commands = [
   'open',
   'workspace',
   'listFolder',
+  'changeEntry',
   'createProject',
   'setWorkspaceFolder',
   'addProject',
@@ -20,6 +21,10 @@ const commands = [
   'closeDocument',
   'externalDocument',
   'save',
+  'exportFile',
+  'draft',
+  'diskState',
+  'acceptDisk',
   'newDocument',
   'check',
   'graph',
@@ -46,6 +51,8 @@ contextBridge.exposeInMainWorld('studio', {
   graphFocus: focused => ipcRenderer.send('graphFocus', focused === true),
   vimNavigation: keys => ipcRenderer.send('vimNavigation', keys),
   dirty: (value) => ipcRenderer.send('dirty', value === true),
+  onDiskChange: callback => ipcRenderer.on('disk-change', (_, id) => callback(id)),
+  onDraftError: callback => ipcRenderer.on('draft-error', (_, message) => callback(message)),
   onUpdateStatus: callback => {
     const listener = (_, state) => callback(state);
     ipcRenderer.on('update-status', listener);

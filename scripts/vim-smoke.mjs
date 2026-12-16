@@ -2,21 +2,16 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import electron from 'electron';
-import { _electron } from 'playwright-core';
+import { launchStudio } from './launch-test.mjs';
 
 const home = await mkdtemp(path.join(tmpdir(), 'nusmv-vim-'));
 const model = path.join(home, 'switch.smv');
 const initial = '-- model ' + '0123456789'.repeat(60) + '\nMODULE main\nVAR flag : boolean;\nASSIGN init(flag) := FALSE; next(flag) := !flag;\n';
-const env = { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, '.config') };
-delete env.ELECTRON_RUN_AS_NODE;
 const binary = process.argv[2];
 let app, page;
 const errors = [];
 async function launch() {
-  app = await _electron.launch({ env, executablePath: binary || electron, args: [
-    '--user-data-dir=' + path.join(home, 'profile'), ...(binary ? [] : ['.']), model,
-  ] });
+  app = await launchStudio({ home, binary, files: [model] });
   page = await app.firstWindow();
   page.setDefaultTimeout(5500);
   page.on('pageerror', error => errors.push(error.message));

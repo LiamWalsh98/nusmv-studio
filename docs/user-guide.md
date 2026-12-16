@@ -16,14 +16,37 @@ Each model opens in its own tab. Each tab keeps its edits, undo history, cursor 
 | Save the file | ⌘ S | Ctrl+S |
 | Open a blank tab | ⌘ T | Ctrl+T |
 | Close the current tab | ⌘ W | Ctrl+W |
+| Find all references | Shift+F12 | Shift+F12 |
+| Rename a symbol | F2 | F2 |
+| Format the document | Shift+Option+F | Shift+Alt+F |
 | Show or hide the explorer | ⌘ B | Ctrl+B |
 | Show or hide Properties and Output | ⌘ Shift J | Ctrl+Shift+J |
 
 Use Ctrl+Tab and Ctrl+Shift+Tab to switch tabs on all platforms.
 
+## Manage files and folders
+
+Right-click a file or folder in the explorer. Select **Rename**, **Move**, or **Duplicate**. For **Move**, choose a folder in an open project on the same drive. Open tabs keep their edits after a move or rename. **Duplicate** copies the files on disk.
+
+Save or close edited files before you move them to the Trash or Recycle Bin. **Remove from Workspace** removes a project from the explorer and keeps its files on disk.
+
+## Recover edits
+
+Studio keeps local recovery copies of unsaved edits, including untitled tabs. After a crash, reopen Studio to restore the last copies. You can lose edits from the last fraction of a second. Saving a file or discarding its edits removes its recovery copy.
+
+If another app changes a file, Studio reloads it when you have no unsaved edits. Use **Undo** to reverse the reload. If you have edits, select the warning in the status bar or try to save. Compare the file on disk with your edits before you choose.
+
+| Choice | Result |
+| --- | --- |
+| **Save As** | Save your edits under a different name to keep both versions. |
+| **Reload from disk** | Replace your edits with the file on disk. |
+| **Overwrite** | Replace the file on disk with your edits. |
+| **Recreate** | Save the file at its original path after another app deletes it. |
+| **Cancel** | Keep the tab open and leave the file on disk unchanged. |
+
 ## Check properties
 
-**Check** runs all properties. To check one property, select the arrow beside **Check**. Use **Check options** to change the time and memory limits. The defaults are 30 seconds and 1 GiB. Studio samples memory every 750 milliseconds. Brief spikes can exceed the limit.
+**Check** opens **Properties** and runs all properties. To check one property, select the arrow beside **Check**. Use **Check options** to change the time and memory limits. The defaults are 30 seconds and 1 GiB. Studio samples memory every 750 milliseconds. Brief spikes can exceed the limit.
 
 If a check reaches a limit, Studio stops NuSMV and marks the run incomplete. **Properties** keeps the verdicts NuSMV already returned. **Output** shows the checker log.
 
@@ -43,6 +66,10 @@ Select a state to open the graph walker. Select a neighboring state to follow a 
 
 Hover over a reference in the editor to highlight matching states. Select a state to highlight related code. Click a variable or enum value in a graph label to jump to its declaration. If the full graph exceeds its limit, you can still check properties.
 
+Hover over an arrow to see the transition details. A **guard** is a condition that permits the transition. **Matched guard** shows only part of the condition. Studio shows inputs or value changes when it cannot determine the guard. It hides labels that overlap.
+
+Select **Export graph** to save the full overview, even from the walker. Choose SVG for a diagram, PNG for an image, or DOT for Graphviz.
+
 ## Follow a counterexample
 
 1. In **Properties**, expand the failed property.
@@ -53,11 +80,17 @@ Hover over a reference in the editor to highlight matching states. Select a stat
 
 Clicking the next or previous recorded node also moves through the trace. If both visits lead to the same node, clicking it advances. Click another neighbor to leave the trace and explore the graph. If Studio cannot match the trace to the full graph, the walker shows only the recorded transitions.
 
+Select **Export counterexample** beside the trace. CSV shows each visit and its incoming inputs in one row. JSON includes the property, the ordered steps, and the values at each step. Both formats identify the start of a loop.
+
 ## Edit code
 
 Type a name to see completions for the current file, including unsaved edits. Type a module instance name followed by a period to list its members. Use **Model → Show Completions** to open suggestions manually. Press Enter or Tab to insert a suggestion. Use Tab and Shift+Tab to move between template fields.
 
 Press F12 on a name to jump to its declaration. You can also use ⌘-click on macOS or Ctrl-click on Windows and Linux. After you pause typing, Studio colors references to match their declarations.
+
+Place the cursor on a name. Use **Model → Find All References** to see its uses in this model. **Rename Symbol** changes the declaration and its references together. Studio checks the new name for conflicts. One **Undo** reverses the rename.
+
+Use **Model → Format Document** to adjust spacing and indentation. To format each edited model before you save it, enable **Settings → Editing → Format on save**.
 
 ### Vim controls
 

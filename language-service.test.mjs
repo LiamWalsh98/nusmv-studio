@@ -74,17 +74,19 @@ test('semantic requests share each tab’s debounced analysis and drop supersede
   a.edit('MODULE main');
   assert.equal(await old, undefined);
   const pending = service.referenceTokens(a);
-  assert.equal(service.referenceTokens(a), pending);
+  const second = service.referenceTokens(a);
   assert.equal(messages.length, 0);
   t.mock.timers.tick(600);
   const tokens = Uint32Array.of(1, 2, 3, 0, 0);
-  const current = messages.find(message => message.uri === a.uri);
+  const requests = messages.filter(message => message.uri === a.uri && message.operation === 'analyze');
+  assert.equal(requests.length, 1);
+  const [current] = requests;
   worker.onmessage({ data: { id: current.id, tokens, diagnostics: [] } });
-  assert.equal(await pending, tokens);
+  assert.deepEqual(await Promise.all([pending, second]), [tokens, tokens]);
   const closed = service.referenceTokens(b);
   b.dispose();
   assert.equal(await closed, undefined);
-  assert.equal(await service.referenceTokens(a), tokens);
+  assert.deepEqual(await service.referenceTokens(a), tokens);
 });
 
 test('navigation uses the current buffer immediately and ignores stale or cancelled lookups', async t => {

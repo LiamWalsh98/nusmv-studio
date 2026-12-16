@@ -2,11 +2,9 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { _electron } from 'playwright-core';
-import electron from 'electron';
+import { launchStudio } from './launch-test.mjs';
 
-delete process.env.ELECTRON_RUN_AS_NODE;
-const [executablePath = electron, example] = process.argv.slice(2);
+const [binary, example] = process.argv.slice(2);
 const temp = await mkdtemp(path.join(tmpdir(), 'nusmv-graph-'));
 const file = path.join(temp, 'counter.smv');
 await writeFile(
@@ -15,10 +13,7 @@ await writeFile(
 );
 let app;
 try {
-  app = await _electron.launch({
-    executablePath,
-    args: ['--user-data-dir=' + temp, ...(executablePath === electron ? ['.'] : []), file],
-  });
+  app = await launchStudio({ home: temp, binary, files: [file] });
   const page = await app.firstWindow();
   const nodes = page.locator('.graph-node');
   const panel = page.locator('.graph-panel');
@@ -425,11 +420,11 @@ try {
   const loop = page.locator('#state-outgoing .state-transition').filter({hasText:'Self-loop'});
   const selectedBefore = await page.locator('.graph-node[aria-pressed=true]').getAttribute('data-id');
   await loop.click();
-  await loop.locator('.playing-icon svg').waitFor();
+  assert(await loop.locator('.icon').evaluate(el => el.getAnimations({ subtree: true }).length > 0));
   assert.equal(await page.locator('.graph-node[aria-pressed=true]').getAttribute('data-id'), selectedBefore);
   const arrowButton = page.locator('#state-outgoing .transition-arrow').first();
   await arrowButton.click();
-  await arrowButton.locator('.playing-icon svg').waitFor();
+  assert(await arrowButton.locator('.icon').evaluate(el => el.getAnimations({ subtree: true }).length > 0));
   assert.equal(await page.locator('.graph-node[aria-pressed=true]').getAttribute('data-id'), selectedBefore);
   await page.locator('#state-outgoing .state-transition:enabled').last().click();
   await overview.click();
@@ -483,7 +478,6 @@ try {
     }
   });
   assert.ok(amber);
-  await page.bringToFront();
   await page.mouse.move(amber.x, amber.y, { steps: 4 });
   await page.waitForFunction(() => document.querySelectorAll('.graph-node.code-match').length === 1);
   assert.match(await page.locator('.graph-node.code-match').getAttribute('aria-label'), /lamp.phase = amber/);
@@ -646,7 +640,6 @@ try {
   await expectStep('State 1.2', 'amber');
   const detail = page.locator('#state-values [role="group"][aria-label="Transition inputs"]');
   assert.equal(await detail.locator('dl[title="lamp.branch"] dd').innerText(), 'FALSE');
-  assert.match(await detail.innerText(), /FALSE/);
   const marked = page.locator('.graph-edge.trace-transition');
   assert.equal(await marked.locator('path').first().evaluate(el => getComputedStyle(el).strokeDasharray), 'none');
   // The selected arrival, the next traced edge and a hovered alternative
@@ -670,7 +663,6 @@ try {
   await row('State 1.3').click();
   await expectStep('State 1.3', 'green');
   assert.equal(await detail.locator('dl[title="lamp.branch"] dd').innerText(), 'FALSE');
-  assert.match(await detail.innerText(), /FALSE/);
   await row('State 1.2').click();
   await expectStep('State 1.2', 'amber');
 

@@ -1,0 +1,29 @@
+.tree-row.tree-edit {
+  gap: 6px;
+  padding: 3px 5px 3px clamp(5px, calc(5px + 12px * var(--depth)), 100% - 105px);
+  color: var(--text);
+  background: var(--hover);
+}
+
+.tree-edit .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.tree-edit input {
+  flex: 1;
+  min-width: 0;
+  padding: 1px 4px;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  outline: none;
+  background: var(--bg);
+}
+
+.tree-edit input[aria-invalid] {
+  border-color: var(--fail);
+}
+
+.tree-edit + .tree-message {
+  display: none;
+}

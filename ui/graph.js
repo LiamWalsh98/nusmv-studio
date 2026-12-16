@@ -1,6 +1,8 @@
 import { labelAttribute, setLabel } from './labels.js';
 import { focusedLayout, walkMotion } from './focus-layout.js';
 import { stateValues } from './state-values.js';
+import { edgeLabelParts, recordedTransition } from '../transition-labels.mjs';
+import { transitionPositions } from './transition-positions.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const RADIUS = 18;
@@ -46,21 +48,6 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
   tooltip.className = 'graph-state-tooltip';
   tooltip.hidden = true;
   tooltip.setAttribute('aria-hidden', 'true');
-  Object.assign(tooltip.style, {
-    position: 'absolute',
-    zIndex: 3,
-    pointerEvents: 'none',
-    maxWidth: 'calc(100% - 16px)',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    padding: '5px 9px',
-    background: 'var(--raised)',
-    color: 'var(--text)',
-    border: '1px solid var(--border-strong)',
-    borderRadius: '5px',
-    font: '12px var(--code-font)',
-  });
   host.append(svg, tooltip);
 
   let graph = null;
@@ -72,6 +59,7 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
   let captionsById = new Map();
   let declarationTargets = new Set();
   let hoveredId = null;
+  let hoveredEdge = null;
   let scene = null;
   let bounds = null;
   let view = { x: 0, y: 0, k: 1 };
@@ -97,16 +85,18 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
     if (!compatible || (oldKey !== null && !selected)) fitView = true;
     edges = mergeEdges(graph.edges, byId);
     captionsById = stateCaptions(graph.nodes);
+    const guarded = edges.some(edge => edge.kind === 'guard' || edge.kind === 'input');
     const topology = JSON.stringify([
       graph.kind,
-      graph.nodes.map((node) => [node.id, identity(node)]),
+      graph.nodes.map((node) => [node.id, identity(node), node.initial]),
+      guarded,
       edges.map((e) => [e.from, e.to]),
     ]);
     if (topology !== signature) {
-      positions = overviewLayout(graph.nodes, edges, compatible ? positions : new Map(), identity);
+      positions = overviewLayout(graph.nodes, edges, compatible ? positions : new Map(), identity, guarded);
       signature = topology;
     }
-    paint();
+    paint(guarded);
     updateSelection();
     if (fitView) fit();
     else {
@@ -151,7 +141,8 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
       if (edge.to === selected?.id) incoming.push(byId.get(edge.from));
     }
     tabId = selected?.id ?? tabId;
-    onBrowse({ graph, selected, incoming, outgoing, captions: captionsById });
+    const transition = (from, to) => scene.pairs.get(pairKey(from, to));
+    onBrowse({ graph, selected, incoming, outgoing, captions: captionsById, transition });
     scene.previous = previous;
     prepareLayout();
 
@@ -172,14 +163,15 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
     highlight(null);
   }
 
-  function paint() {
+  function paint(guarded) {
     stopCamera();
+    hoveredEdge = null;
     tooltip.hidden = true;
     // Keep a single SVG element per state and per directed transition in every layout.
     const points = new Map(
       graph.nodes.map((node) => {
         const p = positions.get(identity(node));
-        return [node.id, { x: p.x * 3.4, y: p.y * 2.5 }];
+        return [node.id, { x: p.x * (guarded ? 4.2 : 3.4), y: p.y * (guarded ? 3.4 : 2.5) }];
       }),
     );
     scene = {
@@ -188,13 +180,17 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
       glyphs: new Map(),
       edges,
       edgeElements: [],
+      metrics: new Map(),
+      labels: new Map(),
+      recorded: new Map(),
       showIncoming: true, showOutgoing: true,
       dense: edges.length > points.size * 4,
     };
     const edgeLayer = element('g', { class: 'graph-edges' });
     const nodeLayer = element('g', { class: 'graph-nodes' });
     svg.classList.toggle('is-dense', scene.dense);
-    const pairs = new Set(edges.map((e) => pairKey(e.from, e.to)));
+    const pairs = new Map(edges.map((e) => [pairKey(e.from, e.to), e]));
+    scene.pairs = pairs;
     scene.route = (edge, a, b, obstacles, alpha, outside) =>
       edgeGeometry(a, b, pairs.has(pairKey(edge.to, edge.from)), obstacles, alpha, outside);
     scene.home = { nodes: new Map([...points].map(([id, p]) => [id, [p.x, p.y, 1]])), paths: [] };
@@ -220,9 +216,7 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
       if (edge.from === edge.to) include(a.x, a.y - 47);
       const g = element('g', { class: 'graph-edge', 'data-from': edge.from, 'data-to': edge.to });
       const title = element('title');
-      title.textContent =
-        [captionsById.get(edge.from).join(', '), captionsById.get(edge.to).join(', ')].join(' → ') +
-        (edge.label ? ' · ' + edge.label : '');
+      setLabel(title, ...transitionTitle(edge));
       const path = element('path', {
         d: edgePath(geometry, edge.from === edge.to),
         'marker-end': 'url(#graph-arrow)',
@@ -276,9 +270,9 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
         stroke: 'var(--node-stroke)', 'stroke-width': 1.4, 'pointer-events': 'none',
       }));
       g.append(title, hit);
+      const angle = hasIncoming.has(id) ? 28 : 0;
       if (node.initial) {
         // Approach at an angle when this state also has real incoming edges.
-        const angle = hasIncoming.has(id) ? 28 : 0;
         const entry = element('g', { class: 'initial-marker', 'aria-hidden': true, 'pointer-events': 'none' });
         const leader = element('g', { transform: `rotate(${angle})` });
         leader.append(
@@ -316,6 +310,11 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
         caption.append(span);
       });
       g.append(caption);
+      scene.metrics.set(id, {
+        halfWidth, lines: lines.length, initial: node.initial, loop: pairs.has(pairKey(id, id)),
+        initialAngle: angle,
+        captions: Array.from(caption.children, line => line.textContent),
+      });
       include(point.x - halfWidth, point.y + RADIUS + 20 + (lines.length - 1) * 13);
       include(point.x + halfWidth, point.y + RADIUS + 20 + (lines.length - 1) * 13);
       g.addEventListener('pointerenter', () => highlight(id));
@@ -372,7 +371,27 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
       scene.nodeElements.set(id, g);
       nodeLayer.append(g);
     }
+    scene.homeLabels = transitionPositions(scene, null);
+    for (const { x, y, width } of scene.homeLabels.values()) {
+      include(x - width, y - 8);
+      include(x + width, y + 8);
+    }
     viewport.replaceChildren(edgeLayer, nodeLayer);
+  }
+
+  function overviewGeometry() {
+    if (!graph?.nodes.length) return null;
+    return {
+      bounds: { ...bounds },
+      nodes: graph.nodes.map(node => {
+        const { x, y } = scene.positions.get(node.id);
+        const { captions, initialAngle } = scene.metrics.get(node.id);
+        return { ...node, x, y, captions, fullCaptions: captionsById.get(node.id), initialAngle };
+      }),
+      edges: edges.map((edge, i) => ({
+        ...edge, d: edgePath(scene.home.paths[i], edge.from === edge.to), placement: scene.homeLabels.get(i),
+      })),
+    };
   }
 
   function markDeclaration(label) {
@@ -392,6 +411,8 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
     if (!scene) return;
     if (hoveredId !== id) onHover(byId.get(id), captionsById.get(id));
     hoveredId = id;
+    hoveredEdge = null;
+    tooltip.removeAttribute('data-transition');
     tooltip.hidden = id === null || Boolean(selected);
     if (!tooltip.hidden) {
       const node = byId.get(id);
@@ -404,6 +425,7 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
       const active = edge.from === id || edge.to === id;
       const g = scene.edgeElements[index];
       g.classList.toggle('is-hot', active);
+      scene.labels.get(index)?.classList.toggle('is-hot', active);
       if (active) {
         linked.add(edge.from);
         linked.add(edge.to);
@@ -412,8 +434,35 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
     for (const [key, g] of scene.nodeElements) g.classList.toggle('is-hot', linked.has(key));
   }
 
+  function transitionTitle(edge) {
+    const route = [captionsById.get(edge.from).join(', '), captionsById.get(edge.to).join(', ')].join(' → ');
+    return edge.label ? ['', route + '\n', ...edgeLabelParts(edge)] : ['', route];
+  }
+
+  function showTransition(event) {
+    const group = !svg.hasAttribute('data-moving') && event.target.closest('.graph-edge');
+    const key = group && pairKey(group.dataset.from, group.dataset.to);
+    const edge = group && (scene.recorded.get(key) ?? scene.pairs.get(key));
+    if (hoveredEdge === edge) return;
+    if (hoveredEdge) {
+      tooltip.removeAttribute('data-transition');
+      tooltip.hidden = true;
+    }
+    hoveredEdge = edge;
+    if (!edge) return;
+    setLabel(tooltip, ...transitionTitle(edge));
+    tooltip.setAttribute('data-transition', '');
+    tooltip.hidden = false;
+    const box = host.getBoundingClientRect();
+    const x = event.clientX - box.left, y = event.clientY - box.top;
+    const w = tooltip.offsetWidth, h = tooltip.offsetHeight;
+    tooltip.style.left = clamp(x - w / 2, 6, box.width - w - 6) + 'px';
+    const below = y < h + 16 || (y > box.height / 2 && y + h + 25 < box.height);
+    tooltip.style.top = clamp(below ? y + 20 : y - h - 16, 6, box.height - h - 6) + 'px';
+  }
+
   function positionTooltip() {
-    if (tooltip.hidden || !scene?.positions.has(hoveredId)) return;
+    if (hoveredEdge || tooltip.hidden || !scene?.positions.has(hoveredId)) return;
     const [px, py] = scene.frame.nodes.get(hoveredId);
     const x = view.x + px * view.k,
       y = view.y + py * view.k;
@@ -430,6 +479,7 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
     scene.target = selected
       ? focusedLayout({
           id: selected.id,
+          initial: selected.initial,
           edges,
           home: scene.positions,
           captions: captionsById,
@@ -440,6 +490,22 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
           route: scene.route,
         })
       : scene.home;
+    paintEdgeLabels();
+  }
+
+  function paintEdgeLabels() {
+    for (const label of scene.labels.values()) label.remove();
+    scene.labels.clear();
+    const visible = scene.recorded.size ? edges.map(edge => scene.recorded.get(pairKey(edge.from, edge.to)) ?? edge) : edges;
+    const positions = selected ? transitionPositions({ ...scene, edges: visible }, selected) : scene.homeLabels;
+    for (const [i, { x, y, text }] of positions) {
+      const group = scene.edgeElements[i];
+      const label = element('text', { class: 'graph-edge-label', x, y, 'dominant-baseline': 'middle' });
+      if (visible[i].kind === 'input') setLabel(label, 'Input', text.slice(5));
+      else label.textContent = text;
+      group.insertBefore(label, group.children[3] ?? null);
+      scene.labels.set(i, label);
+    }
   }
 
   function fit(anchor, duration = STEP_MS, previous) {
@@ -470,6 +536,12 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
 
   function stopCamera() {
     cancelAnimationFrame(animation);
+    if (hoveredEdge) {
+      hoveredEdge = null;
+      tooltip.removeAttribute('data-transition');
+      tooltip.hidden = true;
+    }
+    svg.removeAttribute('data-changing-layout');
     destination = null;
     lastSample = null;
   }
@@ -497,6 +569,7 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
     destination = target;
     const from = scene?.frame,
       to = scene?.target;
+    svg.toggleAttribute('data-changing-layout', from !== to);
     const width = host.clientWidth, height = host.clientHeight;
     const walk = previous && walkMotion(from, to, edges, {
       previous: previous.id, selected: selected.id, direction: Math.sign(previous.approach) || 1,
@@ -575,6 +648,7 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
         destination = null;
         lastSample = null;
         svg.removeAttribute('data-moving');
+        svg.removeAttribute('data-changing-layout');
       }
     };
     tick(start);
@@ -626,9 +700,10 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
       // An incompatible port can have two local branches during a walk.
       // Reuse the old branch if a second click arrives before it finishes.
       if (tails.length || lastFrame.tails?.has(i)) {
-        while (group.children.length > 3 + tails.length) group.lastElementChild.remove();
+        const offset = scene.labels.has(i) ? 4 : 3;
+        while (group.children.length > offset + tails.length) group.lastElementChild.remove();
         tails.forEach((tail, j) => {
-          let branch = group.children[j + 3];
+          let branch = group.children[j + offset];
           if (!branch) {
             branch = element('g', { 'aria-hidden': true, 'pointer-events': 'none' });
             branch.append(scene.strokes[i].cloneNode(false), scene.chevrons[i].cloneNode(false));
@@ -705,7 +780,7 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
     svg.classList.remove('is-focused', 'has-trace');
     svg.dataset.mode = 'overview';
     if (hoveredId !== null) onHover(null);
-    graph = selected = scene = bounds = hoveredId = null;
+    graph = selected = scene = bounds = hoveredId = hoveredEdge = null;
     svg.removeAttribute('data-moving');
     tooltip.hidden = true;
     captionsById.clear();
@@ -738,6 +813,7 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY, view };
   });
   svg.addEventListener('pointermove', (event) => {
+    if (!drag) showTransition(event);
     if (!drag || drag.id !== event.pointerId) return;
     if (!event.buttons) {
       drag = null;
@@ -751,6 +827,7 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
     svg.classList.add('is-panning');
     pan({ ...drag.view, x: drag.view.x + dx, y: drag.view.y + dy });
   });
+  svg.addEventListener('pointerleave', showTransition);
   function endDrag() {
     drag = null;
     svg.classList.remove('is-panning');
@@ -775,8 +852,9 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
     },
     zoomBy,
     overview,
+    overviewGeometry,
     select,
-    markTrace(walk, from, to) {
+    markTrace(walk, from, to, index) {
       if (!scene) return;
       svg.classList.toggle('has-trace', Boolean(walk));
       if (scene.walk !== walk) {
@@ -787,8 +865,29 @@ export function createGraphView(host, onBrowse = () => {}, onActivate, onHover =
         ));
         scene.walk = walk;
       }
-      edges.forEach((edge, i) =>
-        scene.edgeElements[i].classList.toggle('trace-transition', edge.from === from && edge.to === to));
+      const recorded = new Map();
+      function observe(a, b, input) {
+        const key = pairKey(a, b);
+        if (input?.length && scene.pairs.has(key) && !recorded.has(key))
+          recorded.set(key, recordedTransition(scene.pairs.get(key), input));
+      }
+      if (walk && index != null) {
+        const input = walk.inputValues[index];
+        observe(from, to, input ?? walk.inputValues[index - 1]);
+        const next = index + (input ? 2 : 1);
+        observe(to, walk.nodeIds[next], walk.inputValues[next]);
+      }
+      edges.forEach((edge, i) => {
+        const group = scene.edgeElements[i];
+        group.classList.toggle('trace-transition', edge.from === from && edge.to === to);
+        const key = pairKey(edge.from, edge.to);
+        if (recorded.has(key) || scene.recorded.has(key))
+          setLabel(group.firstElementChild, ...transitionTitle(recorded.get(key) ?? edge));
+      });
+      if (recorded.size || scene.recorded.size) {
+        scene.recorded = recorded;
+        paintEdgeLabels();
+      }
     },
     setDeclarationTargets(fields) {
       declarationTargets = fields;
@@ -843,8 +942,12 @@ function mergeEdges(edges, known) {
   return [...merged.values()].map(({ labels, ...edge }) => ({ ...edge, label: [...labels].join(', ') }));
 }
 
-function overviewLayout(nodes, edges, previous, identity) {
+function overviewLayout(nodes, edges, previous, identity, guarded) {
   const count = nodes.length;
+  if (count === 2 && guarded) {
+    const [left, right] = nodes[1].initial ? [nodes[1], nodes[0]] : nodes;
+    return new Map([[identity(left), { x: -25, y: 0 }], [identity(right), { x: 25, y: 0 }]]);
+  }
   const index = new Map(nodes.map((node, i) => [node.id, i]));
   const links = edges
     .filter((edge) => edge.from !== edge.to)

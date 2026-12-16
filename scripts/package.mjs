@@ -25,6 +25,7 @@ const paths = await packager({
   asar: false,
   ignore: [
     /^\/(?:ui|scripts|release|\.git)(?:\/|$)/,
+    /\.smv$/i,
     /\.test\.mjs$/,
     /package-lock\.json$/,
   ],

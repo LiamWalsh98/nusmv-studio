@@ -1,5 +1,7 @@
 import { URI } from 'langium';
-import { declarationAt, graphDeclarations } from './nusmv-navigation.ts';
+import { declarationAt, graphDeclarations, referencesAt } from './nusmv-navigation.ts';
+import { formatDocument } from './nusmv-format.ts';
+import { prepareRename, renameSymbol } from './nusmv-rename.ts';
 import { referenceTokens } from './nusmv-semantic-tokens.ts';
 import { createCompletionServices } from './nusmv-module.ts';
 
@@ -9,7 +11,7 @@ const buffers = new Map();
 const queue = [];
 let busy = false;
 
-async function handle({ operation, uri: key, revision, text, position, fields }) {
+async function handle({ operation, uri: key, revision, text, position, fields, includeDeclaration, newName, options }) {
   const uri = URI.parse(key);
   if (operation === 'close') {
     buffers.delete(key);
@@ -30,6 +32,10 @@ async function handle({ operation, uri: key, revision, text, position, fields })
     buffer.built = true;
   }
   if (operation === 'declaration') return { location: declarationAt(document, position) };
+  if (operation === 'references') return { ranges: referencesAt(document, position, includeDeclaration) };
+  if (operation === 'prepareRename') return prepareRename(document, position);
+  if (operation === 'rename') return renameSymbol(document, position, newName, services);
+  if (operation === 'format') return formatDocument(document, services.parser.LangiumParser, options);
   if (operation === 'graphDeclarations') return { declarations: graphDeclarations(document, fields, services.parser.LangiumParser) };
   if (operation === 'analyze') {
     const diagnostics = await services.validation.DocumentValidator.validateDocument(document, {

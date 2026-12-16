@@ -72,8 +72,18 @@ export function createLanguageService(reportDiagnostics, makeWorker = () =>
     });
   }
 
-  function requestAt(model, operation, position, token) {
-    return request(model, operation, { position: { line: position.lineNumber - 1, character: position.column - 1 } }, token);
+  async function current(model, operation, payload, token) {
+    if (token?.isCancellationRequested || model.isDisposed()) return;
+    const revision = model.getVersionId();
+    const result = await request(model, operation, payload, token);
+    if (!token?.isCancellationRequested && !model.isDisposed() && model.getVersionId() === revision)
+      return result;
+  }
+
+  function requestAt(model, operation, position, token, payload) {
+    return current(model, operation, {
+      position: { line: position.lineNumber - 1, character: position.column - 1 }, ...payload,
+    }, token);
   }
 
   async function complete(model, position, token) {
@@ -82,16 +92,20 @@ export function createLanguageService(reportDiagnostics, makeWorker = () =>
   }
 
   async function declaration(model, position, token) {
-    if (token.isCancellationRequested) return;
-    const revision = model.getVersionId();
-    const result = await requestAt(model, 'declaration', position, token);
-    if (!token.isCancellationRequested && !model.isDisposed() && model.getVersionId() === revision)
-      return result?.location;
+    return (await requestAt(model, 'declaration', position, token))?.location;
   }
 
   async function graphDeclarations(model, fields) {
     return (await request(model, 'graphDeclarations', {fields}))?.declarations ?? new Map();
   }
 
-  return { observe, complete, declaration, graphDeclarations, referenceTokens: model => analyses.get(model)?.promise };
+  return {
+    observe, complete, declaration, graphDeclarations,
+    referenceTokens: model => analyses.get(model)?.promise,
+    references: (model, position, includeDeclaration, token) =>
+      requestAt(model, 'references', position, token, { includeDeclaration }),
+    prepareRename: (model, position, token) => requestAt(model, 'prepareRename', position, token),
+    rename: (model, position, newName, token) => requestAt(model, 'rename', position, token, { newName }),
+    format: (model, options, token) => current(model, 'format', { options }, token),
+  };
 }

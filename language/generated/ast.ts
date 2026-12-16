@@ -10,7 +10,7 @@ export const NuSMVTerminals = {
     WS: /\s+/,
     SL_COMMENT: /--[^\n\r]*/,
     WORD: /0(?:u|s)?(?:b|B|o|O|_|d|D|h|H)\d*_[A-Fa-f0-9]+/,
-    ID: /[A-Za-z_][A-Za-z0-9_$#-]*/,
+    ID: /[A-Za-z_][A-Za-z0-9_$#-]*|"(?:[^"\\\r\n]|\\[^\r\n])*"/,
     INT: /[0-9]+/,
 };
 

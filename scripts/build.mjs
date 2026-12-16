@@ -1,17 +1,18 @@
-import { iconSet, writeIcons } from './icon-motion.mjs';
+import { iconSet, loadIcons } from './icon-motion.mjs';
+import { verifyRenderer } from './verify-renderer.mjs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { applyPatch } from 'diff';
-import { cp, mkdir, rm, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, rm, readFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 const out = 'dist/ui';
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
-await cp('ui', out, {
-  recursive: true,
-  filter: (p) => path.basename(p) !== 'jiggicons' && !/\.(?:m?js|css)$/.test(p),
-});
-await writeIcons(path.join(out, 'assets/icons'));
+await cp('ui/index.html', path.join(out, 'index.html'));
+if (iconSet === 'jiggicons') {
+  const pkg = fileURLToPath(import.meta.resolve('jiggicons/package.json'));
+  await cp(path.join(path.dirname(pkg), 'LICENSE.md'), path.join(out, 'Jiggicons-LICENSE.md'));
+}
 const vimPackage = path.dirname(fileURLToPath(import.meta.resolve('monaco-vim/package.json')));
 for (const file of ['LICENSE', 'LICENSE.codemirror.txt']) await cp(path.join(vimPackage, file), path.join(out, 'monaco-vim-' + file));
 await build({
@@ -28,12 +29,20 @@ await build({
     'node_modules/monaco-editor/esm/vs/editor/editor.worker.js',
   ],
   bundle: true,
-  external: ['assets/icons/*'],
   format: 'iife',
   platform: 'browser',
   outdir: out,
   entryNames: '[name]',
   plugins: [
+    {
+      name: 'studio-icons',
+      setup(build) {
+        build.onResolve({ filter: /^studio-icon-data$/ }, () => ({ path: 'icons', namespace: 'studio' }));
+        build.onLoad({ filter: /^icons$/, namespace: 'studio' }, async () => ({
+          contents: JSON.stringify(await loadIcons()), loader: 'json',
+        }));
+      },
+    },
     {
       name: 'vim-key-replay',
       setup(build) {
@@ -62,3 +71,4 @@ await build({
   minify: true,
   logLevel: 'info',
 });
+await verifyRenderer(out, iconSet);

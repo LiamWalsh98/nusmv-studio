@@ -2,21 +2,17 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { _electron } from 'playwright-core';
-import electron from 'electron';
+import { launchStudio } from './launch-test.mjs';
 
-delete process.env.ELECTRON_RUN_AS_NODE;
 const dir = await mkdtemp(path.join(tmpdir(), 'nusmv-studio-smoke-'));
 const source =
   'MODULE main\nVAR lamp : {dark, lit};\nASSIGN init(lamp) := dark; next(lamp) := case lamp = dark : lit; TRUE : dark; esac;\nSPEC AG lamp = lit\n';
 const input = path.join(dir, 'lamp.smv');
 const output = path.join(dir, 'saved.smv');
 await writeFile(input, source);
-const executablePath = process.argv[2] || electron;
-const args = ['--user-data-dir=' + dir, ...(process.argv[2] ? [] : ['.'])];
 let app;
 try {
-  app = await _electron.launch({ executablePath, args, timeout: 30000 });
+  app = await launchStudio({ home: dir, binary: process.argv[2] });
   const page = await app.firstWindow();
   page.setDefaultTimeout(15000);
   const errors = [];
@@ -112,7 +108,13 @@ try {
   await checkDeclaration(() => lit.click(), 2, 22);
   assert.equal(await page.locator('.graph-canvas').getAttribute('data-mode'), 'neighborhood');
   await page.locator('#graph-overview').click();
+  await page.locator('#tab-output').click();
+  await page.locator('#toggle-results').click();
+  assert(await page.locator('#results-panel').isHidden());
   await page.locator('#run').click();
+  assert(await page.locator('#view-properties').isVisible());
+  assert(await resultsDivider.isVisible());
+  assert.equal(await page.locator('#toggle-results').getAttribute('aria-expanded'), 'true');
   await page.waitForFunction(() =>
     document.querySelector('#output').textContent.includes('is false'),
   );

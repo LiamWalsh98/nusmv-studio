@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { _electron } from 'playwright-core';
-import electron from 'electron';
+import { launchStudio } from './launch-test.mjs';
 
 const home = await mkdtemp(path.join(tmpdir(), 'nusmv-nav-'));
 const source = [
@@ -20,19 +19,19 @@ const source = [
   'INIT inputA',                                          // 11
 ].join('\n');
 const file = path.join(home, 'sensor.smv');
-const env = { ...process.env, HOME: home, USERPROFILE: home };
-delete env.ELECTRON_RUN_AS_NODE;
 let app;
 try {
   await writeFile(file, source);
   const binary = process.argv[2];
-  app = await _electron.launch({ executablePath: binary || electron, env,
-    args: ['--user-data-dir=' + path.join(home, 'profile'), ...(binary ? [] : ['.']), file] });
+  app = await launchStudio({ home, binary, files: [file] });
   const page = await app.firstWindow();
   page.setDefaultTimeout(9000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.locator('.view-line').filter({ hasText: 'threshold' }).first().waitFor();
+  await page.locator('#editor .view-line').filter({ hasText: 'threshold' }).first().waitFor({timeout: 25000}).catch(async error => {
+    console.error('Editor startup', errors, await page.locator('#toasts, #document-tabs').allTextContents());
+    throw error;
+  });
 
   // Exercise the shared language worker with multiple documents and revisions.
   const targets = await page.evaluate(async text => {

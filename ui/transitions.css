@@ -1,0 +1,56 @@
+.state-inspector { color: var(--text); }
+.transition-reason {
+  min-width: 0;
+  margin-top: 4px;
+  color: var(--text-muted);
+  font: 500 11px/1.5 var(--ui-font);
+  overflow-wrap: anywhere;
+}
+.transition-fact { display: block; }
+.transition-fact code { color: var(--text); font: 11px/1.5 var(--code-font); }
+.transition-fact + .transition-fact { margin-top: 2px; }
+.transition-choices > summary {
+  position: relative;
+  width: fit-content;
+  margin-top: 4px;
+  font: 500 11px/1.5 var(--ui-font);
+  color: var(--accent);
+  cursor: pointer;
+}
+.graph-edge .graph-edge-label {
+  font: 500 10px var(--code-font);
+  fill: var(--text-muted);
+  stroke: var(--plot, var(--bg));
+  stroke-width: 4px;
+  opacity: var(--caption-opacity, 1);
+  pointer-events: visiblePainted;
+}
+.graph-edge:is(.is-hot, .is-outgoing, .trace-transition, :hover) .graph-edge-label {
+  fill: var(--accent);
+}
+.graph-canvas[data-changing-layout] .graph-edge-label,
+.graph-canvas[data-captions-hidden] .graph-edge-label {
+  visibility: hidden;
+}
+.graph-state-tooltip {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 5px 9px;
+  background: var(--raised);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  font: 12px var(--code-font);
+}
+.graph-state-tooltip[data-transition] {
+  max-width: min(380px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}

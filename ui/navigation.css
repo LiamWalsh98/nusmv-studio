@@ -1,0 +1,5 @@
+/* Monaco labels every in-memory file "References". The count already includes that label. */
+.monaco-editor .reference-zone-widget .head .peekview-title:has(.meta:not(:empty)) .filename,
+.monaco-editor .reference-zone-widget .head .peekview-title .meta:not(:empty)::before {
+  display: none;
+}

@@ -3,6 +3,7 @@ import { setIconBusy } from 'studio-icon-motion';
 import { connectAppearance } from './appearance.js';
 import { allowsConeReduction } from '../check-options.mjs';
 import { createDocumentTabs } from './document-tabs.js';
+import { connectDisk } from './disk-sync.js';
 import { createExplorer } from './workspace.js';
 import { createLanguageService, EDIT_IDLE_MS } from './language-service.js';
 import { registerCompletions } from './completions.js';
@@ -33,6 +34,9 @@ import { buildTraceWalk } from './trace-walk.js';
 import { createGraphView } from './graph.js';
 import { createStateInspector } from './state-inspector.js';
 import { parseCheckOutput } from './nusmv-output.js';
+import { graphPattern } from './app-icon.js';
+import { graphDOT, graphPNG, graphSVG } from './export-graph.js';
+import { traceCSV, traceJSON } from './export-trace.js';
 import './styles.css';
 import './appearance.css';
 
@@ -70,7 +74,7 @@ function messageOf(error) {
 function icon(name, className = '') {
   const span = document.createElement('span');
   span.className = `icon ${className}`.trim();
-  span.style.setProperty('--icon', `url(assets/icons/${name}.svg)`);
+  span.dataset.icon = name;
   span.setAttribute('aria-hidden', 'true');
   return span;
 }
@@ -124,7 +128,7 @@ const languageService = createLanguageService((model, diagnostics) => {
   updateDiagnosticMarkers(model, { language: markers });
 });
 registerCompletions(monaco, languageService);
-registerNavigation(monaco, languageService);
+registerNavigation(monaco, languageService, notify);
 monaco.languages.registerDocumentSemanticTokensProvider('nusmv', {
   getLegend: () => referenceLegend,
   async provideDocumentSemanticTokens(model, _previous, token) {
@@ -210,7 +214,8 @@ editor.onContextMenu(async ({event, target}) => {
     });
     if (!choice || editor.getModel() !== model) return;
     editor.focus();
-    if (choice === 'editor.action.revealDefinition' || choice === 'editor.action.revealDeclaration') {
+    if (['editor.action.revealDefinition', 'editor.action.revealDeclaration',
+         'editor.action.referenceSearch.trigger', 'editor.action.rename'].includes(choice)) {
       if (position && model.getVersionId() === version) {
         editor.setPosition(position);
         editor.trigger('contextMenu', choice, {});
@@ -246,8 +251,11 @@ const updateTabs = createDocumentTabs($('document-tabs'), {
   select: (id, focusTab) => serial(() => selectDocument(documents.get(id), focusTab)).catch(reportWorkspaceError),
   close: id => serial(() => closeTab(documents.get(id))).catch(reportWorkspaceError),
 });
+const disk = connectDisk({studio, documents, current: () => doc, editor,
+  serial, isDirty, syncDirty, save, notify, messageOf});
 
 function isDirty(file = doc) {
+  if (file?.external) return true;
   if (!file || file.model.getAlternativeVersionId() === file.savedVersion) return false;
   // An Insert-mode escape sequence can type and remove its prefix without
   // changing the saved text. Monaco assigns a fresh version to both edits.
@@ -267,6 +275,7 @@ function syncDirty({ force = false } = {}) {
     studio.dirty(anyDirty);
   }
   updateTabs(documents, doc.id);
+  disk.updateWarning(doc);
 }
 
 function availableUntitledName() {
@@ -290,6 +299,7 @@ function registerDocument(handle) {
     graph: { status: 'loading', graph: null }, resultTab: 'properties',
   };
   documents.set(id, file);
+  disk.observe(file, handle);
   return file;
 }
 
@@ -355,24 +365,49 @@ async function confirmDiscard(file) {
 async function closeTab(file) {
   if (!file || !(await confirmDiscard(file))) return;
   const nextId = await studio.closeDocument(file.id);
-  file.checkRun.drop();
-  documents.delete(file.id);
-  if (file === doc) {
+  await removeTabs([file.id], nextId);
+}
+
+async function removeTabs(ids, nextId) {
+  const removed = ids.map(id => documents.get(id)).filter(Boolean);
+  for (const file of removed) {
+    file.checkRun.drop();
+    documents.delete(file.id);
+  }
+  if (removed.includes(doc)) {
     const next = documents.get(nextId) ?? documents.values().next().value ?? registerDocument(await studio.newDocument());
     await selectDocument(next);
   } else syncDirty({force: true});
-  file.model.dispose();
+  for (const file of removed) file.model.dispose();
 }
 
-async function save(saveAs, file = doc) {
+const formatOnSave = $('format-on-save');
+formatOnSave.checked = localStorage.getItem('nusmv-studio.formatOnSave') === 'true';
+formatOnSave.onchange = () => localStorage.setItem('nusmv-studio.formatOnSave', String(formatOnSave.checked));
+
+async function formatBeforeSave(file) {
+  if (file === doc) return editor.getAction('editor.action.formatDocument').run();
+  // Closing a background tab can also save it. Keep the active tab in place.
+  const {model} = file;
+  const {tabSize, insertSpaces} = model.getOptions();
+  const result = await languageService.format(model, {tabSize, insertSpaces});
+  if (result?.text === undefined) return;
+  model.pushStackElement();
+  model.pushEditOperations([], [{range: model.getFullModelRange(), text: result.text}], () => null);
+  file.graph = {status: 'loading', graph: null};
+}
+
+async function save(saveAs, file = doc, overwrite) {
   if (!file) return false;
+  if (!overwrite && formatOnSave.checked && isDirty(file)) await formatBeforeSave(file);
   file.model.pushStackElement();
   const version = file.model.getAlternativeVersionId();
   const savedText = file.model.getValue();
-  const saved = await studio.save(file.id, savedText, saveAs);
+  const saved = await studio.save(file.id, disk.textOf(file), saveAs, overwrite);
   if (!saved) return false;
+  if (saved.conflict) return disk.conflict(file);
   Object.assign(file, {name: saved.name, path: saved.path, savedText, savedVersion: version});
-  syncDirty({force: true});
+  disk.saveFinished(file);
   explorer.refresh().catch(reportWorkspaceError);
   return true;
 }
@@ -513,6 +548,10 @@ function resumeGraph() {
 async function runCheck(property = null) {
   const file = doc;
   if (!file) return;
+  if (resultsPanel.hidden) {
+    selectTab('properties');
+    setResultsVisible(true);
+  }
   if (graphState.status === 'loading' || graphTimer) {
     clearTimeout(graphTimer);
     graphTimer = 0;
@@ -563,7 +602,7 @@ function renderCheck() {
   const running = check.status === 'running';
   $('check-options').disabled = running;
   $('run').classList.toggle('is-running', running);
-  $('run-icon').style.setProperty('--icon', `url(assets/icons/${running ? 'stop' : 'play'}.svg)`);
+  $('run-icon').dataset.icon = running ? 'stop' : 'play';
   setLabel($('run-label'), running ? 'Stop' : 'Check');
   labelAttribute($('run'), 'title', running ? 'Stop the running check' : 'Check all specifications');
   $('spec-count').textContent = check.status === 'done' && check.specs.length ? String(check.specs.length) : '';
@@ -786,8 +825,12 @@ function traceView(spec) {
     visits.push(h('li', {class: 'step' + (stateOrInput.kind === 'input' ? ' is-input' : '')}, toggle, row, contents));
   }
   return h('div', { class: 'trace' },
-    h('div', { class: 'trace-title' }, labelText(trace.title ? '' : 'Counterexample', trace.title, ` · ${states} state${states === 1 ? '' : 's'}`),
-      h('span', { class: 'trace-scope', hidden: '' }, labelText(' · Showing trace transitions only'))),
+    h('div', { class: 'trace-title' },
+      h('span', {}, labelText(trace.title ? '' : 'Counterexample', trace.title, ` · ${states} state${states === 1 ? '' : 's'}`),
+        h('span', { class: 'trace-scope', hidden: '' }, labelText(' · Showing trace transitions only'))),
+      h('button', { type: 'button', class: 'tool is-small export-trace', 'aria-label': 'Export counterexample',
+        labelTitle: 'Export counterexample', 'aria-haspopup': 'menu',
+        onclick: () => exportResult(spec, specIndex + 1).catch(reportWorkspaceError) }, icon('arrow-down-to-line'))),
     h('ol', { class: 'trace-steps' }, ...visits));
 
 }
@@ -914,8 +957,7 @@ for (const tab of [$('tab-properties'), $('tab-output')]) {
 
 // ---------------------------------------------------------------- Graph
 
-// status: loading | ready | failed. `graph` is the last good result, kept on
-// screen (dimmed) while a newer request is pending or after it fails.
+// Keep the last successful graph visible while a new request is pending or fails.
 let graphState = { status: 'loading', graph: null };
 const graphRun = latest();
 let displayed = null;
@@ -1084,7 +1126,7 @@ function showTrace(spec, index, remember = true) {
       showOutgoing: adjacentState(spec, visit, 1) !== null,
     });
   }
-  graphView.markTrace(walk, from, to);
+  graphView.markTrace(walk, from, to, index);
   renderInspector();
   markTraceRow();
   renderGraphChrome();
@@ -1195,6 +1237,7 @@ function renderGraphChrome() {
   const graph = displayed;
   const status = traceSelection || graph?.kind === 'counterexample' ? 'ready' : graphState.status;
   const hasNodes = Boolean(graph?.nodes.length);
+  $('export-graph').disabled = !hasNodes;
   const message = $('graph-message');
   const warning = $('graph-warning');
   const missing = engine.status === 'missing';
@@ -1231,6 +1274,40 @@ function firstLine(text = '') {
 $('zoom-in').addEventListener('click', () => graphView.zoomBy(1.25));
 $('zoom-out').addEventListener('click', () => graphView.zoomBy(0.8));
 $('zoom-fit').addEventListener('click', () => graphView.fit());
+$('export-graph').addEventListener('click', () => exportResult().catch(reportWorkspaceError));
+
+function graphPalette() {
+  const root = document.documentElement, style = getComputedStyle(root);
+  const color = name => style.getPropertyValue('--' + name).trim();
+  const {background, glow} = root.dataset;
+  return {
+    paper: color('plot') || color('bg'), ink: color('text'), muted: color('text-muted'),
+    fill: color('node-fill'), stroke: color('node-stroke'), edge: color('edge'),
+    accent: color('accent-fill') || color('accent'), glow: glow === 'true',
+    pattern: graphPattern(background, color(background === 'scanlines' ? 'node-stroke' : 'text')),
+    initial: labelText('Initial').textContent,
+  };
+}
+
+async function exportResult(spec, property) {
+  const file = doc;
+  const graph = displayed;
+  const format = await studio.contextMenu(spec ? 'exportTrace' : 'exportGraph');
+  if (!format || doc !== file || (spec ? !check.specs?.includes(spec) : graph !== displayed)) return;
+  let data;
+  if (spec) data = format === 'csv' ? traceCSV(spec) : traceJSON(spec);
+  else {
+    const overview = graphView.overviewGeometry();
+    if (!overview) return;
+    if (format === 'dot') data = graphDOT(overview);
+    else {
+      const image = graphSVG(overview, graphPalette());
+      data = format === 'png' ? await graphPNG(image) : image.text;
+    }
+  }
+  const name = await studio.exportFile(file.id, format, data, property);
+  if (name) notify(labelText('Exported ', name), 'success');
+}
 
 // ---------------------------------------------------------------- Engine & updates
 
@@ -1478,8 +1555,29 @@ function reportWorkspaceError(error) { notify(messageOf(error)); }
 function newFile(project, relative) {
   return serial(() => openDocument(() => studio.newDocument(project, relative)));
 }
+async function changeEntry(request) {
+  const dirtyIds = [...documents.values()].filter(file => isDirty(file)).map(file => file.id);
+  const blockEdits = request.action === 'trash';
+  if (blockEdits) editor.updateOptions({readOnly: true});
+  try {
+    const result = await studio.changeEntry(request, dirtyIds);
+    if (!result) return null;
+    for (const change of result.changed) Object.assign(documents.get(change.id), change);
+    if (result.closed.length) await removeTabs(result.closed, result.activeId);
+    else if (result.changed.length) syncDirty({force: true});
+    return {project: result.project, relative: result.relative};
+  } finally {
+    if (blockEdits) editor.updateOptions({readOnly: false});
+  }
+}
+function editorCommand(action) {
+  if (!doc || document.querySelector('dialog[open]') || document.activeElement.closest('#explorer, input:not(.inputarea)')) return;
+  editor.focus();
+  editor.trigger('menu', action, {});
+}
 const explorer = createExplorer({
   studio, icon, report: reportWorkspaceError, newFile,
+  changeEntry: request => serial(() => changeEntry(request)),
   openFile: (project,relative) => serial(() => openDocument(() => studio.openProjectFile(project,relative))).catch(reportWorkspaceError)
 });
 const commands = {
@@ -1497,6 +1595,9 @@ const commands = {
   save: () => serial(() => save(false)),
   saveAs: () => serial(() => save(true)),
   check: () => runCheck(),
+  references: () => editorCommand('editor.action.referenceSearch.trigger'),
+  renameSymbol: () => editorCommand('editor.action.rename'),
+  format: () => editorCommand('editor.action.formatDocument'),
   settings: () => openSettings(),
   suggest: () => { editor.focus(); editor.trigger('menu', 'editor.action.triggerSuggest', {}); },
 };
@@ -1545,6 +1646,8 @@ serial(async () => {
   try {
     const restored = await studio.restoreDocuments();
     for (const handle of restored.documents) registerDocument(handle);
+    const recovered = restored.documents.filter(handle => handle.draft !== undefined).length;
+    if (recovered) notify(labelText('Recovered ', String(recovered), recovered === 1 ? ' unsaved tab' : ' unsaved tabs'), 'success');
     for (const skipped of restored.unavailable) notify(labelText('Could not reopen ', skipped.path, ': ', skipped.message));
     active = documents.get(restored.activeId);
     let external;

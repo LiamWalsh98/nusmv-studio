@@ -1,3 +1,7 @@
+import { installIconMasks } from './icon-masks.js';
+
+installIconMasks();
+
 // The Lucide renderer uses the same button state as the animated renderer.
 export function setIconBusy(control, busy) {
   if (busy) control.setAttribute('aria-busy', 'true');

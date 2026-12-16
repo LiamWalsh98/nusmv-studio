@@ -46,14 +46,14 @@ export function collectModuleSymbols(module: Module): NuSMVSymbol[] {
     return symbols;
 }
 
-export function collectVisibleModuleSymbols(module: Module): Exclude<NuSMVSymbol, Module>[] {
-    const symbols = new Map<string, Exclude<NuSMVSymbol, Module>>();
+export function collectModuleScope(module: Module): Exclude<NuSMVSymbol, Module>[] {
+    const symbols: Exclude<NuSMVSymbol, Module>[] = [];
     const visited = new Set<Module>();
     function visit(owner: Module) {
         if (visited.has(owner)) return;
         visited.add(owner);
         for (const symbol of collectModuleSymbols(owner)) {
-            if (!isModule(symbol) && !symbols.has(symbol.name)) symbols.set(symbol.name, symbol);
+            if (!isModule(symbol)) symbols.push(symbol);
         }
         for (const element of owner.elements) {
             if (!isIsaDeclaration(element)) continue;
@@ -62,6 +62,14 @@ export function collectVisibleModuleSymbols(module: Module): Exclude<NuSMVSymbol
         }
     }
     visit(module);
+    return symbols;
+}
+
+export function collectVisibleModuleSymbols(module: Module): Exclude<NuSMVSymbol, Module>[] {
+    const symbols = new Map<string, Exclude<NuSMVSymbol, Module>>();
+    for (const symbol of collectModuleScope(module)) {
+        if (!symbols.has(symbol.name)) symbols.set(symbol.name, symbol);
+    }
     return [...symbols.values()];
 }
 

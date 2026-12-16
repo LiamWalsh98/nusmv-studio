@@ -11,13 +11,9 @@ import {
 } from 'electron';
 import {
   mkdir,
-  readFile,
-  writeFile,
   stat,
   realpath,
-  rename,
   rm,
-  chmod,
 } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -29,12 +25,31 @@ import { ThemeStore } from './theme-store.mjs';
 import { defaultAppearance, resolveAppearance } from './theme-options.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Workspace, contains } from './workspace.mjs';
+import { DraftStore, diskState, observeDocument, readVersion, restoreSession, saveVersion, writeExport } from './documents.mjs';
 import { EngineManager } from './engine.mjs';
 import { runModel } from './checker.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const page = path.join(root, 'dist/ui/index.html');
 const mac = process.platform === 'darwin';
+// Only the desktop tests opt in, with their own isolated Electron profile.
+const backgroundTest = process.env.STUDIO_BACKGROUND_TEST === '1' && app.commandLine.hasSwitch('user-data-dir');
+if (backgroundTest) {
+  if (mac) app.setActivationPolicy('accessory');
+  // Native dialogs can activate a hidden app. Tests supply their own answers
+  // to expected prompts. Fail the process rather than show any other prompt.
+  const fail = error => {
+    console.error('Studio background test failed:', error);
+    app.exit(1);
+  };
+  process.on('uncaughtException', fail);
+  dialog.showErrorBox = (title, message) => fail(title + ' — ' + message);
+  for (const method of ['showMessageBox', 'showMessageBoxSync', 'showOpenDialog', 'showSaveDialog']) {
+    dialog[method] = () => fail('Unexpected dialog: ' + method);
+  }
+  Menu.prototype.popup = () => fail('Unexpected native menu');
+}
+const trashLabel = process.platform === 'win32' ? 'Move to Recycle Bin' : 'Move to Trash';
 const releases = 'https://github.com/LiamWalsh98/nusmv-studio/releases';
 let nonchalance = false;
 let windowTheme = resolveAppearance(defaultAppearance());
@@ -43,7 +58,7 @@ const filters = () => [
   { name: uiLabel('NuSMV models'), extensions: ['smv'] },
   { name: uiLabel('All files'), extensions: ['*'] },
 ];
-let win, engine, workspace, activeId, dirty = false;
+let win, engine, workspace, recovery, activeId, dirty = false;
 let documents = new Map();
 const running = new Map();
 const modelArgs = args => args.filter(arg => !arg.startsWith('-') && /\.smv$/i.test(arg));
@@ -134,6 +149,10 @@ function installMenu() {
       submenu: [
         menuAction('Check Model', 'CmdOrCtrl+Enter', 'check'),
         menuAction('Show Completions', 'CmdOrCtrl+J', 'suggest'),
+        { type: 'separator' },
+        menuAction('Find All References', 'Shift+F12', 'references'),
+        menuAction('Rename Symbol…', 'F2', 'renameSymbol'),
+        menuAction('Format Document', 'Shift+Alt+F', 'format'),
       ],
     },
     { role: 'windowMenu' },
@@ -158,7 +177,7 @@ let waitingForFirstFrame = false;
 handle('interfaceReady', () => {
   if (!waitingForFirstFrame) return;
   waitingForFirstFrame = false;
-  win.show();
+  if (!backgroundTest) win.show();
 });
 
 function openWindow() {
@@ -172,8 +191,11 @@ function openWindow() {
     titleBarOverlay: mac ? true : { height: 52, color: '#00000000' },
     ...(mac ? { trafficLightPosition: { x: 16, y: 19 } } : { autoHideMenuBar: true }),
     show: false,
+    focusable: !backgroundTest,
+    skipTaskbar: backgroundTest,
     backgroundColor: windowBackground(),
     webPreferences: {
+      backgroundThrottling: !backgroundTest,
       preload: path.join(root, 'preload.cjs'),
       sandbox: true,
       contextIsolation: true,
@@ -201,6 +223,7 @@ function openWindow() {
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event) => event.preventDefault());
+  let closing = false;
   win.on('close', (event) => {
     if (
       dirty &&
@@ -214,22 +237,52 @@ function openWindow() {
     ) {
       restartForUpdate = false;
       event.preventDefault();
+      return;
+    }
+    closing = true;
+    if (dirty) {
+      try {
+        for (const doc of documents.values()) recovery.forget(doc);
+      } catch (error) {
+        dialog.showErrorBox(uiLabel('Could not discard a recovery copy'), error.message);
+      }
     }
   });
-  win.on('closed', () => {
+  function resetSession() {
     for (const controller of running.values()) controller.abort();
-    win = null;
+    for (const doc of documents.values()) doc.unwatch?.();
     documents = new Map();
     activeId = null;
     dirty = false;
+  }
+  win.on('closed', () => {
+    resetSession();
+    win = null;
   });
   waitingForFirstFrame = true;
   const opening = win;
-  opening.loadFile(page).catch(error => {
+  const load = () => opening.loadFile(page).catch(error => {
     if (opening.isDestroyed()) return;
     dialog.showErrorBox(uiLabel('Could not open NuSMV Studio'), error.message);
     opening.close();
   });
+  let lastCrash = 0;
+  opening.webContents.on('render-process-gone', () => {
+    if (closing) return;
+    documentQueue.then(() => {
+      if (win !== opening || closing) return;
+      resetSession();
+      if (Date.now() - lastCrash < 10000) {
+        dialog.showErrorBox(uiLabel('Studio could not restart the editor'),
+          uiLabel('Reopen Studio to restore your recovery copies.'));
+        opening.close();
+        return;
+      }
+      lastCrash = Date.now();
+      void load();
+    });
+  });
+  void load();
 }
 
 const appearance = new ThemeStore(path.join(homedir(), '.nusmv-studio-themes.json'));
@@ -277,12 +330,21 @@ handle('contextMenu', async (surface, context = {}) => {
     ] : [];
     let items;
     switch (surface) {
+      case 'exportGraph':
+        items = [action('SVG image…', 'svg'), action('PNG image…', 'png'), separator, action('Graphviz DOT…', 'dot')];
+        break;
+      case 'exportTrace':
+        items = [action('CSV table…', 'csv'), action('JSON trace…', 'json')];
+        break;
       case 'graphField':
         items = [action('Go to Declaration', 'declaration')];
         break;
       case 'editor':
         items = [action('Go to Definition', 'editor.action.revealDefinition', !!context.symbol),
           action('Go to Declaration', 'editor.action.revealDeclaration', !!context.symbol), separator,
+          action('Find All References', 'editor.action.referenceSearch.trigger', !!context.symbol),
+          action('Rename Symbol…', 'editor.action.rename', !!context.symbol),
+          action('Format Document', 'editor.action.formatDocument'), separator,
           action('Undo', 'undo', context.undo), action('Redo', 'redo', context.redo), separator,
           {role:'cut'}, {role:'copy'}, {role:'paste'}, separator, action('Select All', 'selectAll'),
           action('Change All Occurrences', 'occurrences')];
@@ -291,9 +353,10 @@ handle('contextMenu', async (surface, context = {}) => {
         items = [action('New Project…', 'createProject'), action('Add Existing Folder…', 'addProject')];
         break;
       case 'entry':
-        items = context.directory ? [action('New Model Here', 'newFile')] : [action('Open', 'open')];
+        items = context.directory ? [action('New Model Here', 'newFile'), action('New Folder…', 'newFolder')] : [action('Open', 'open')];
+        if (context.relative) items.push(separator, action('Rename…', 'rename'), action('Move…', 'move'), action('Duplicate', 'duplicate'));
         items.push(separator, ...fileActions);
-        if (!context.relative) items.push(separator, action('Remove from Workspace', 'removeProject'));
+        items.push(separator, context.relative ? action(trashLabel, 'trash') : action('Remove from Workspace', 'removeProject'));
         break;
       case 'tab':
         items = [action('Close Tab', 'close'), ...(file ? [separator, ...fileActions] : [])];
@@ -402,6 +465,36 @@ function syncSession() {
 function metadata(doc) {
   return { id: doc.id, path: doc.path, name: doc.path ? path.basename(doc.path) : null };
 }
+function watchDocument(doc) {
+  observeDocument(doc, id => {
+    if (documents.get(id) === doc && win && !win.isDestroyed())
+      win.webContents.send('disk-change', id);
+  });
+}
+async function updateDraft(doc, text) {
+  if (text === null) {
+    if (doc.draft !== undefined) await recovery.discard(doc.id);
+    delete doc.draft;
+  } else {
+    doc.draft = text;
+    await recovery.write(doc, text, [...documents.keys()].indexOf(doc.id));
+  }
+}
+documentCommand('draft', async (id, text) => {
+  const doc = documents.get(id);
+  if (!doc || (text !== null && typeof text !== 'string')) return;
+  await updateDraft(doc, text);
+});
+documentCommand('diskState', id => diskState(requireDocument(id)));
+documentCommand('acceptDisk', async (id, revision) => {
+  const doc = requireDocument(id);
+  const latest = await diskState(doc);
+  if (latest.kind !== 'changed' || latest.revision !== revision) return false;
+  doc.text = latest.text;
+  doc.revision = latest.revision;
+  await updateDraft(doc, null);
+  return true;
+});
 function opened(doc) {
   requireDocument(doc.id);
   activeId = doc.id;
@@ -416,25 +509,19 @@ documentCommand('openProjectFile', async (project, relative) => {
 });
 documentCommand('restoreDocuments', async () => {
   const owner = win;
-  let selected = documents.get(activeId);
-  let last;
-  const unavailable = [];
-  for (const file of workspace.state.openFiles) {
-    try {
-      const doc = await readDocument(file);
-      if (file === workspace.state.activeFile) selected = doc;
-      last = doc;
-    } catch (error) {
-      if (owner !== win) throw error;
-      unavailable.push({ path: file, message: error.message });
-    }
+  if (documents.size) throw Error('The session is already open.');
+  const restored = await restoreSession(workspace.state, recovery);
+  if (owner !== win) throw Error('This window was closed.');
+  for (const doc of restored.files) {
+    documents.set(doc.id, doc);
+    watchDocument(doc);
   }
-  activeId = (selected ?? last)?.id ?? null;
+  activeId = restored.activeId;
   syncSession();
   return {
-    documents: [...documents.values()].map(doc => ({ ...metadata(doc), text: doc.text })),
+    documents: restored.files.map(doc => ({ ...metadata(doc), text: doc.text, draft: doc.draft, external: doc.external })),
     activeId,
-    unavailable,
+    unavailable: restored.unavailable,
   };
 });
 documentCommand('open', async () => {
@@ -450,22 +537,12 @@ async function readDocument(file, session = documents) {
   const target = await realpath(file);
   const existing = [...session.values()].find(doc => doc.path === target);
   if (existing) return existing;
-  const info = await stat(target);
-  if (!info.isFile()) throw new Error('Choose a regular text file.');
-  if (info.size > 16 * 1024 * 1024)
-    throw new Error('Choose a model smaller than 16 MiB.');
-  const bytes = await readFile(target);
-  if (bytes.includes(0))
-    throw new Error('Choose a text file. This file contains binary data.');
-  let text;
-  try {
-    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-  } catch {
-    throw new Error('Choose a UTF-8 text file.');
-  }
+  const {text, revision} = await readVersion(target);
+  if (text === null) throw Error('File no longer exists.');
   if (session !== documents) throw new Error('This window was closed.');
-  const doc = { id: randomUUID(), path: target, text };
+  const doc = { id: randomUUID(), path: target, text, revision };
   session.set(doc.id, doc);
+  watchDocument(doc);
   return doc;
 }
 documentCommand('newDocument', async (project, relative = '') => {
@@ -484,17 +561,79 @@ documentCommand('activateDocument', id => {
     syncSession();
   }
 });
-documentCommand('closeDocument', id => {
-  if (!documents.has(id)) return activeId;
+function forgetDocument(id) {
+  if (!documents.has(id)) return;
+  const doc = documents.get(id);
+  recovery.forget(doc);
+  doc.unwatch?.();
   const ids = [...documents.keys()];
   const index = ids.indexOf(id);
   documents.delete(id);
   if (id === activeId) activeId = ids[index + 1] ?? ids[index - 1] ?? null;
   for (const kind of ['graph', 'check', 'listProperties']) running.get(id + ':' + kind)?.abort();
+}
+documentCommand('closeDocument', id => {
+  forgetDocument(id);
   syncSession();
   return activeId;
 });
-documentCommand('save', async (id, text, saveAs) => {
+documentCommand('changeEntry', async (request, dirtyIds) => {
+  const owner = win;
+  let moveFolder;
+  if (request.action === 'move') {
+    const file = await workspace.resolve(request.project, request.relative);
+    const picked = await dialog.showOpenDialog(owner, {
+      title: uiLabel('Move to a folder in an open project'), defaultPath: path.dirname(file),
+      buttonLabel: uiLabel('Move here'), properties: ['openDirectory', 'createDirectory'],
+    });
+    if (picked.canceled) return null;
+    moveFolder = picked.filePaths[0];
+  }
+  const change = await workspace.prepareEntry(request, moveFolder);
+  const { action, source, destination, project, relative } = change;
+  const affected = [...documents.values()].filter(doc => doc.path && contains(source, doc.path));
+  const relocate = file => path.join(destination, path.relative(source, file));
+  if (action === 'trash') {
+    if ([...documents.values()].some(doc => dirtyIds.includes(doc.id) &&
+        (doc.path || doc.folder) && contains(source, doc.path || doc.folder)))
+      throw new Error('Save or close edited files before moving this item to the trash.');
+    const answer = await dialog.showMessageBox(owner, {
+      type: 'warning', message: uiLabel('Move “') + path.basename(source) + uiLabel(process.platform === 'win32' ? '” to the Recycle Bin?' : '” to the Trash?'),
+      detail: uiLabel(change.directory ? 'This includes all files and subfolders.' : 'You can restore this file later.'),
+      buttons: ['Cancel', trashLabel].map(uiLabel), defaultId: 0, cancelId: 0,
+    });
+    if (answer.response !== 1) return null;
+  } else if (action === 'rename' || action === 'move') {
+    if (affected.some(file => [...documents.values()].some(other =>
+      file !== other && other.path && !path.relative(other.path, relocate(file.path)))))
+      throw new Error('The destination is open in another tab.');
+  }
+  if (owner !== win) return null;
+  await workspace.performEntry(change, file => shell.trashItem(file));
+  const changed = [], closed = [];
+  if (owner === win && ['move', 'rename', 'trash'].includes(action)) {
+    for (const doc of affected) {
+      if (action === 'trash') {
+        closed.push(doc.id);
+        forgetDocument(doc.id);
+      } else {
+        doc.path = relocate(doc.path);
+        watchDocument(doc);
+        changed.push(metadata(doc));
+      }
+    }
+    for (const doc of documents.values()) {
+      const movedFolder = !doc.path && doc.folder && contains(source, doc.folder);
+      if (movedFolder)
+        doc.folder = destination ? relocate(doc.folder) : path.dirname(source);
+      if ((movedFolder || affected.includes(doc)) && doc.draft !== undefined)
+        await updateDraft(doc, doc.draft).catch(error => owner.webContents.send('draft-error', error.message));
+    }
+    syncSession();
+  }
+  return {project, relative, changed, closed, activeId};
+});
+documentCommand('save', async (id, text, saveAs, overwrite) => {
   if (typeof text !== 'string') throw new Error('Invalid document.');
   const doc = requireDocument(id);
   let file = doc.path;
@@ -506,27 +645,55 @@ documentCommand('save', async (id, text, saveAs) => {
     if (picked.canceled) return null;
     file = picked.filePath;
   }
-  const target = await realpath(file).catch(async error => {
-    if (error.code !== 'ENOENT') throw error;
-    return path.join(await realpath(path.dirname(file)), path.basename(file));
-  });
-  if ([...documents.values()].some(other => other.id !== id && other.path === target))
+  const target = file === doc.path ? file : path.join(await realpath(path.dirname(file)), path.basename(file));
+  if ([...documents.values()].some(other => other.id !== id && other.path && !path.relative(other.path, target)))
     throw new Error('This file is open in another tab. Choose a different file or save from its tab.');
-  const temporary = target + '.' + randomUUID() + '.tmp';
-  try {
-    const original = await stat(target).catch(error => {
-      if (error.code !== 'ENOENT') throw error;
-    });
-    await writeFile(temporary, text, { flag: 'wx', mode: 0o600 });
-    if (original) await chmod(temporary, original.mode & 0o777);
-    await rename(temporary, target);
-  } finally {
-    await rm(temporary, { force: true });
+  const current = doc.path && !path.relative(doc.path, target);
+  const expected = current ? (overwrite ? overwrite.revision : doc.revision) : (await readVersion(target)).revision;
+  let result;
+  try { result = await saveVersion(target, text, expected); }
+  catch (error) {
+    if (current && (await diskState(doc)).kind === 'unavailable') return { conflict: true };
+    throw error;
   }
+  if (result.conflict) {
+    if (current) return { conflict: true };
+    throw Error('The destination changed while saving. Choose the file again.');
+  }
+  doc.revision = result.revision;
   doc.path = target;
   doc.text = text;
-  if (documents.has(id)) syncSession();
+  if (documents.has(id)) {
+    watchDocument(doc);
+    syncSession();
+    await updateDraft(doc, null);
+  }
   return metadata(doc);
+});
+documentCommand('exportFile', async (id, extension, data, property) => {
+  const doc = requireDocument(id);
+  const trace = ['json', 'csv'].includes(extension);
+  if (!trace && !['svg', 'png', 'dot'].includes(extension)) throw Error('Unknown export format.');
+  if (extension === 'png' ? !(data instanceof Uint8Array) : typeof data !== 'string') throw Error('Invalid export data.');
+  if (!data.length || Buffer.byteLength(data) > 64 * 1024 * 1024) throw Error('Cannot export this file size.');
+  const name = doc.path ? path.parse(doc.path).name : 'model';
+  const folder = doc.path ? path.dirname(doc.path) : doc.folder || app.getPath('documents');
+  const suffix = trace ? '-trace' + (Number.isSafeInteger(property) ? '-' + property : '') : '-graph';
+  const picked = await dialog.showSaveDialog(win, {
+    defaultPath: path.join(folder, name + suffix + '.' + extension),
+    title: uiLabel(trace ? 'Export counterexample' : 'Export graph'),
+    buttonLabel: uiLabel('Export'),
+    filters: [{name: extension.toUpperCase(), extensions: [extension]}],
+    properties: ['createDirectory', 'showOverwriteConfirmation'],
+  });
+  if (picked.canceled) return null;
+  const file = picked.filePath;
+  if (path.extname(file).toLowerCase() !== '.' + extension) throw Error('Use a .' + extension + ' file for this export.');
+  const target = path.join(await realpath(path.dirname(file)), path.basename(file));
+  if ([...documents.values()].some(other => other.path && !path.relative(other.path, target)))
+    throw Error('This file is open in Studio. Choose a different name.');
+  await writeExport(target, data);
+  return path.basename(file);
 });
 ipcMain.on('dirty', (event, value) => {
   if (trusted(event)) setDirty(value === true);
@@ -611,7 +778,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', (_, args, cwd) => {
     for (const file of modelArgs(args.slice(1))) queueFile(path.resolve(cwd, file));
     if (!win) return openWindow();
-    if (waitingForFirstFrame) return;
+    if (waitingForFirstFrame || backgroundTest) return;
     if (win.isMinimized()) win.restore();
     win.show();
     win.focus();
@@ -628,6 +795,7 @@ if (!app.requestSingleInstanceLock()) {
       path.join(app.getPath('home'), 'Projects', 'NuSMV'),
     );
     engine = new EngineManager(app.getPath('userData'));
+    recovery = new DraftStore(app.getPath('userData'));
     const updater = electronUpdater.autoUpdater;
     let preferences;
     try { preferences = syncMode(appearance.read()).updates; }

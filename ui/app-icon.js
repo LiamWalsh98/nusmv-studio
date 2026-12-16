@@ -10,6 +10,14 @@ const patterns = {
   scanlines: [32, 1.6, '<path d="M0 .2h32"/>'],
 };
 
+export function graphPattern(background, rule) {
+  const tile = patterns[background];
+  if (!tile) return '';
+  const scale = {dots: 4.5, grid: 6, drafting: 4, contours: 10, ruled: 6, scanlines: 2.5}[background];
+  return `<pattern id="p" patternUnits="userSpaceOnUse" patternTransform="scale(${scale})" width="${tile[0]}" height="${tile[1]}">
+    <g fill="none" color="${rule}" stroke="currentColor" stroke-width=".22">${tile[2]}</g></pattern>`;
+}
+
 let currentKey;
 export async function updateIcon({ paper, ink, rule, background, glow }) {
   const key = JSON.stringify([paper, ink, rule, background, glow]);

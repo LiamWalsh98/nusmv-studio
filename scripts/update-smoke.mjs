@@ -4,15 +4,13 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { _electron } from 'playwright-core';
+import { launchStudio } from './launch-test.mjs';
 
 // Exercise the packaged macOS updater with a local feed, including a failed
 // checksum. Leave native installation to signed release testing.
 const binary = process.argv[2];
 if (!binary || process.platform !== 'darwin') throw Error('Pass a packaged macOS Studio executable.');
 const home = await mkdtemp(path.join(tmpdir(), 'nusmv-updates-'));
-const env = {...process.env, HOME:home};
-delete env.ELECTRON_RUN_AS_NODE;
 const payload = Buffer.alloc(16000, 'a');
 const digest = createHash('sha512').update(payload).digest('base64');
 let published = false, corrupt = true, hits = 0;
@@ -32,7 +30,7 @@ const server = createServer((req, res) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 let app;
 try {
-  app = await _electron.launch({executablePath:binary, args:['--user-data-dir=' + path.join(home,'profile')], env});
+  app = await launchStudio({ home, binary });
   const page = await app.firstWindow();
   await page.locator('.document-tab').first().waitFor();
   await app.evaluate(({app}, url) => {
@@ -56,7 +54,7 @@ try {
   assert.deepEqual(await positions(), initialPositions, 'update result shifted controls');
   published = true;
   await page.locator('#app-check').click();
-  await page.waitForFunction(() => document.querySelector('#app-check .playing-icon')?.getAnimations({subtree:true}).length > 0);
+  await page.waitForFunction(() => document.querySelector('#app-check .icon')?.getAnimations({subtree:true}).length > 0);
   await page.locator('#app-download').waitFor();
   assert.deepEqual(await positions(), initialPositions, 'download action shifted controls');
   assert.equal(hits, 0);

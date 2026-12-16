@@ -13,28 +13,28 @@
     <div class="app">
       <header class="titlebar">
         <div class="workspace-tools" role="group" aria-label="Workspace">
-          <button class="tool" type="button" id="toggle-explorer" aria-label="Toggle project explorer" title="Toggle project explorer" aria-expanded="true" aria-controls="explorer"><span class="icon" style="--icon: url(assets/icons/panel-left.svg)"></span></button>
+          <button class="tool" type="button" id="toggle-explorer" aria-label="Toggle project explorer" title="Toggle project explorer" aria-expanded="true" aria-controls="explorer"><span class="icon" data-icon="panel-left"></span></button>
           <div class="panel-actions">
-            <button class="tool is-small" data-command="createProject" aria-label="New project" title="New project"><span class="icon" style="--icon: url(assets/icons/folder-add.svg)"></span></button>
-            <button class="tool is-small" data-command="addProject" aria-label="Add existing folder" title="Add existing folder"><span class="icon" style="--icon: url(assets/icons/folder-open.svg)"></span></button>
-            <button class="tool is-small" id="refresh-projects" aria-label="Refresh file tree" title="Refresh file tree"><span class="icon" style="--icon: url(assets/icons/arrow-sync.svg)"></span></button>
+            <button class="tool is-small" data-command="createProject" aria-label="New project" title="New project"><span class="icon" data-icon="folder-add"></span></button>
+            <button class="tool is-small" data-command="addProject" aria-label="Add existing folder" title="Add existing folder"><span class="icon" data-icon="folder-open"></span></button>
+            <button class="tool is-small" id="refresh-projects" aria-label="Refresh file tree" title="Refresh file tree"><span class="icon" data-icon="arrow-sync"></span></button>
           </div>
         </div>
         <div class="toolbar" role="toolbar" aria-label="File">
-          <button class="tool" type="button" data-command="new" title="New model" aria-label="New model"><span class="icon" style="--icon: url(assets/icons/document-add.svg)"></span></button>
-          <button class="tool" type="button" data-command="open" title="Open model…" aria-label="Open model"><span class="icon" style="--icon: url(assets/icons/folder-open.svg)"></span></button>
-          <button class="tool" type="button" data-command="save" title="Save" aria-label="Save"><span class="icon" style="--icon: url(assets/icons/save.svg)"></span></button>
-          <button class="tool" type="button" data-command="saveAs" title="Save as…" aria-label="Save as"><span class="icon" style="--icon: url(assets/icons/save-edit.svg)"></span></button>
+          <button class="tool" type="button" data-command="new" title="New model" aria-label="New model"><span class="icon" data-icon="document-add"></span></button>
+          <button class="tool" type="button" data-command="open" title="Open model…" aria-label="Open model"><span class="icon" data-icon="folder-open"></span></button>
+          <button class="tool" type="button" data-command="save" title="Save" aria-label="Save"><span class="icon" data-icon="save"></span></button>
+          <button class="tool" type="button" data-command="saveAs" title="Save as…" aria-label="Save as"><span class="icon" data-icon="save-edit"></span></button>
         </div>
         <span class="spacer"></span>
         <button class="engine-chip" type="button" id="engine-chip" data-command="settings" title="NuSMV engine settings">
-          <span class="icon" style="--icon: url(assets/icons/engine.svg)"></span><span id="engine-chip-text">NuSMV</span>
+          <span class="icon" data-icon="engine"></span><span id="engine-chip-text">NuSMV</span>
         </button>
         <button class="run" type="button" id="run">
-          <span class="icon" id="run-icon" style="--icon: url(assets/icons/play.svg)"></span><span id="run-label">Check</span>
+          <span class="icon" id="run-icon" data-icon="play"></span><span id="run-label">Check</span>
         </button>
-        <button class="tool" type="button" id="check-options" aria-label="Check options" title="Choose property, time limit and reduction"><span class="icon" style="--icon: url(assets/icons/chevron-right.svg); transform: rotate(90deg)"></span></button>
-        <button class="tool" type="button" data-command="settings" title="Settings" aria-label="Settings"><span class="icon" style="--icon: url(assets/icons/settings.svg)"></span></button>
+        <button class="tool" type="button" id="check-options" aria-label="Check options" title="Choose property, time limit and reduction"><span class="icon" data-icon="chevron-right" style="transform: rotate(90deg)"></span></button>
+        <button class="tool" type="button" data-command="settings" title="Settings" aria-label="Settings"><span class="icon" data-icon="settings"></span></button>
       </header>
 
       <div class="workspace-layout">
@@ -49,8 +49,8 @@
                   <circle cx="9" cy="23" r="4"/>
                 </g>
               </svg>
-              <button class="btn is-primary" type="button" id="workspace-primary" data-command="createWorkspace"><span aria-hidden="true" class="icon" style="--icon: url(assets/icons/folder-add.svg)"></span><span></span></button>
-              <button class="btn" type="button" id="workspace-secondary" data-command="openWorkspace"><span aria-hidden="true" class="icon" style="--icon: url(assets/icons/folder-open.svg)"></span><span></span></button>
+              <button class="btn is-primary" type="button" id="workspace-primary" data-command="createWorkspace"><span aria-hidden="true" class="icon" data-icon="folder-add"></span><span></span></button>
+              <button class="btn" type="button" id="workspace-secondary" data-command="openWorkspace"><span aria-hidden="true" class="icon" data-icon="folder-open"></span><span></span></button>
             </div>
           </section>
           <nav id="project-tree" aria-label="Project files"></nav>
@@ -60,7 +60,7 @@
         <section class="editor-area" aria-label="Model source">
           <div class="document-tab-bar">
             <div id="document-tabs" role="tablist" aria-label="Open models"></div>
-            <button class="tool is-small new-tab" type="button" data-command="new" aria-label="New tab" title="New tab"><span class="icon" style="--icon: url(assets/icons/add.svg)"></span></button>
+            <button class="tool is-small new-tab" type="button" data-command="new" aria-label="New tab" title="New tab"><span class="icon" data-icon="add"></span></button>
           </div>
           <div id="source-panel" role="tabpanel"><div class="editor-host" id="editor"></div></div>
         </section>
@@ -72,40 +72,41 @@
             <h2 id="graph-heading">State graph</h2>
             <span class="spinner" id="graph-spinner" role="status" aria-label="Updating graph" hidden></span>
             <div class="panel-actions">
-              <button class="tool is-small" type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out"><span class="icon" style="--icon: url(assets/icons/zoom-out.svg)"></span></button>
-              <button class="tool is-small" type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in"><span class="icon" style="--icon: url(assets/icons/zoom-in.svg)"></span></button>
-              <button class="tool is-small" type="button" id="zoom-fit" title="Fit to view" aria-label="Fit to view"><span class="icon" style="--icon: url(assets/icons/zoom-fit.svg)"></span></button>
+              <button class="tool is-small" type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out"><span class="icon" data-icon="zoom-out"></span></button>
+              <button class="tool is-small" type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in"><span class="icon" data-icon="zoom-in"></span></button>
+              <button class="tool is-small" type="button" id="zoom-fit" title="Fit to view" aria-label="Fit to view"><span class="icon" data-icon="zoom-fit"></span></button>
+              <button class="tool is-small" type="button" id="export-graph" title="Export graph" aria-label="Export graph" aria-haspopup="menu" disabled><span class="icon" data-icon="arrow-down-to-line"></span></button>
             </div>
           </header>
           <div class="graph-stage" id="graph-stage">
             <div class="graph-tools">
-              <button class="tool" type="button" id="graph-overview" aria-label="Back to graph overview" title="Back to graph overview (Escape)" disabled><span class="icon" style="--icon: url(assets/icons/arrow-step-out.svg)"></span></button>
-              <button class="tool" type="button" id="graph-back" aria-label="Back in graph history" title="Back in graph history (Ctrl+Z)" disabled><span class="icon" style="--icon: url(assets/icons/chevron-left.svg)"></span></button>
-              <button class="tool" type="button" id="graph-forward" aria-label="Forward in graph history" title="Forward in graph history (Ctrl+Shift+Z)" disabled><span class="icon" style="--icon: url(assets/icons/chevron-right.svg)"></span></button>
-              <button class="tool" type="button" id="graph-warning" aria-label="Graph diagnostic" aria-describedby="graph-warning-text" hidden><span class="icon" style="--icon: url(assets/icons/warning.svg)"></span></button>
+              <button class="tool" type="button" id="graph-overview" aria-label="Back to graph overview" title="Back to graph overview (Escape)" disabled><span class="icon" data-icon="arrow-step-out"></span></button>
+              <button class="tool" type="button" id="graph-back" aria-label="Back in graph history" title="Back in graph history (Ctrl+Z)" disabled><span class="icon" data-icon="chevron-left"></span></button>
+              <button class="tool" type="button" id="graph-forward" aria-label="Forward in graph history" title="Forward in graph history (Ctrl+Shift+Z)" disabled><span class="icon" data-icon="chevron-right"></span></button>
+              <button class="tool" type="button" id="graph-warning" aria-label="Graph diagnostic" aria-describedby="graph-warning-text" hidden><span class="icon" data-icon="warning"></span></button>
               <span id="graph-warning-text" role="tooltip"></span>
             </div>
             <div class="trace-nav" id="trace-nav" role="group" aria-label="Counterexample navigation" tabindex="-1" hidden>
-              <button type="button" class="tool" id="trace-prev" aria-label="Previous counterexample state" title="Previous state"><span class="icon" style="--icon: url(assets/icons/chevron-left.svg)"></span></button>
+              <button type="button" class="tool" id="trace-prev" aria-label="Previous counterexample state" title="Previous state"><span class="icon" data-icon="chevron-left"></span></button>
               <span id="trace-position" aria-live="polite"></span>
-              <button type="button" class="tool" id="trace-next" aria-label="Next counterexample state" title="Next state"><span class="icon" style="--icon: url(assets/icons/chevron-right.svg)"></span></button>
+              <button type="button" class="tool" id="trace-next" aria-label="Next counterexample state" title="Next state"><span class="icon" data-icon="chevron-right"></span></button>
             </div>
             <div class="graph-message" id="graph-message" hidden></div>
           </div>
           <div class="splitter" id="split-inspector" role="separator" aria-label="Resize state inspector" aria-controls="state-inspector" aria-orientation="horizontal" tabindex="0"></div>
           <section id="state-inspector" class="state-inspector" aria-label="State inspector" hidden>
             <section class="inspect-section" aria-label="Incoming">
-              <h3 title="Incoming"><span class="icon" style="--icon: url(assets/icons/arrow-enter.svg)"></span><span class="inspect-label">Incoming</span><span class="inspect-count"></span></h3>
+              <h3 title="Incoming"><span class="icon" data-icon="arrow-enter"></span><span class="inspect-label">Incoming</span><span class="inspect-count"></span></h3>
               <div id="state-incoming" class="state-content" role="region" aria-label="Incoming" tabindex="0"></div>
             </section>
             <div class="splitter inspector-column-divider" id="split-incoming" role="separator" aria-orientation="vertical" aria-label="Resize incoming column" aria-controls="state-incoming" tabindex="0"></div>
             <section class="inspect-section" aria-label="Outgoing">
-              <h3 title="Outgoing"><span class="icon" style="--icon: url(assets/icons/arrow-exit.svg)"></span><span class="inspect-label">Outgoing</span><span class="inspect-count"></span></h3>
+              <h3 title="Outgoing"><span class="icon" data-icon="arrow-exit"></span><span class="inspect-label">Outgoing</span><span class="inspect-count"></span></h3>
               <div id="state-outgoing" class="state-content" role="region" aria-label="Outgoing" tabindex="0"></div>
             </section>
             <div class="splitter inspector-column-divider" id="split-values" role="separator" aria-orientation="vertical" aria-label="Resize values column" aria-controls="state-values" tabindex="0"></div>
             <section class="inspect-section" aria-label="Values">
-              <h3 title="Values"><span class="icon" style="--icon: url(assets/icons/braces-variable.svg)"></span><span class="inspect-label">Values</span><span class="inspect-count"></span></h3>
+              <h3 title="Values"><span class="icon" data-icon="braces-variable"></span><span class="inspect-label">Values</span><span class="inspect-count"></span></h3>
               <div id="state-values" class="state-content" role="region" aria-label="Values" tabindex="0"></div>
             </section>
           </section>
@@ -117,10 +118,10 @@
           <header class="panel-head">
             <div class="tabs" role="tablist" aria-label="Results">
               <button class="tab" type="button" role="tab" id="tab-properties" aria-controls="view-properties" aria-selected="true">
-                <span class="icon" style="--icon: url(assets/icons/checkmark-circle.svg)"></span>Properties<span class="count" id="spec-count"></span>
+                <span class="icon" data-icon="checkmark-circle"></span>Properties<span class="count" id="spec-count"></span>
               </button>
               <button class="tab" type="button" role="tab" id="tab-output" aria-controls="view-output" aria-selected="false" tabindex="-1">
-                <span class="icon" style="--icon: url(assets/icons/terminal.svg)"></span>Output
+                <span class="icon" data-icon="terminal"></span>Output
               </button>
             </div>
             <div class="summary" id="summary"></div>
@@ -132,8 +133,9 @@
         </section>
 
         <div class="statusbar" role="group" aria-label="Editor status">
-          <button class="tool" id="toggle-results" type="button" data-command="toggleResults" aria-label="Toggle Properties and Output" aria-controls="results-panel" aria-expanded="true"><span class="icon" style="--icon: url(assets/icons/panel-bottom.svg)"></span></button>
+          <button class="tool" id="toggle-results" type="button" data-command="toggleResults" aria-label="Toggle Properties and Output" aria-controls="results-panel" aria-expanded="true"><span class="icon" data-icon="panel-bottom"></span></button>
           <span id="vim-status" aria-label="Vim status" hidden></span>
+          <button id="disk-warning" type="button" title="Resolve file changes" hidden><span class="icon" data-icon="warning"></span><span id="disk-warning-label"></span></button>
           <span class="status-check" id="status-check" role="status"></span>
           <span class="spacer"></span>
           <span id="status-cursor">Ln 1, Col 1</span>
@@ -166,7 +168,7 @@
     </dialog>
     <dialog class="alert" id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-body">
       <form method="dialog">
-        <span class="icon alert-icon" style="--icon: url(assets/icons/warning.svg)"></span>
+        <span class="icon alert-icon" data-icon="warning"></span>
         <h2 id="confirm-title">Save changes?</h2>
         <p id="confirm-body">Your changes will be lost if you don’t save them.</p>
         <div class="dialog-actions">
@@ -178,17 +180,35 @@
       </form>
     </dialog>
 
+    <dialog class="alert" id="conflict-dialog" aria-labelledby="conflict-title" aria-describedby="conflict-body">
+      <form method="dialog">
+        <span class="icon alert-icon" data-icon="warning"></span>
+        <h2 id="conflict-title"></h2>
+        <p id="conflict-body"></p>
+        <div id="conflict-compare" hidden>
+          <div class="conflict-head"><span>On disk</span><span>Your edits</span></div>
+          <div id="conflict-diff"></div>
+        </div>
+        <div class="dialog-actions">
+          <button class="btn" value="cancel" autofocus>Cancel</button>
+          <span class="spacer"></span>
+          <button class="btn" value="reload" id="reload-file">Reload from disk</button>
+          <button class="btn" value="overwrite" id="overwrite-file">Overwrite</button>
+          <button class="btn is-primary" value="copy">Save As…</button>
+        </div>
+      </form>
+    </dialog>
     <dialog class="sheet" id="settings-dialog" aria-labelledby="settings-title">
       <form class="sheet-head" method="dialog">
         <h2 id="settings-title">Settings</h2>
-        <button class="tool" value="close" aria-label="Close settings"><span class="icon" style="--icon: url(assets/icons/dismiss.svg)"></span></button>
+        <button class="tool" value="close" aria-label="Close settings"><span class="icon" data-icon="dismiss"></span></button>
       </form>
 
       <section class="setting-group" aria-labelledby="appearance-heading">
         <div class="appearance-heading">
-          <h3 id="appearance-heading"><span class="icon" aria-hidden="true" style="--icon: url(assets/icons/palette.svg)"></span>Appearance</h3>
+          <h3 id="appearance-heading"><span class="icon" aria-hidden="true" data-icon="palette"></span>Appearance</h3>
           <p class="note" id="theme-status" role="status"></p>
-          <button class="btn" type="button" id="theme-reset" disabled><span class="icon" aria-hidden="true" style="--icon: url(assets/icons/arrow-reset.svg)"></span>Reset overrides</button>
+          <button class="btn" type="button" id="theme-reset" disabled><span class="icon" aria-hidden="true" data-icon="arrow-reset"></span>Reset overrides</button>
         </div>
         <div class="appearance-fields">
           <label>Theme<span class="select-field"><select class="field" id="theme-preset"></select></span></label>
@@ -212,31 +232,31 @@
       <div class="settings-details">
         <section class="setting-group" aria-labelledby="engine-heading">
           <div class="setting-heading">
-            <h3 id="engine-heading"><span class="icon" aria-hidden="true" style="--icon: url(assets/icons/engine.svg)"></span>NuSMV engine</h3>
-            <button class="btn is-primary" type="button" id="engine-install" hidden><span class="icon" style="--icon: url(assets/icons/arrow-down-to-line.svg)"></span><span id="engine-install-label">Install NuSMV</span></button>
+            <h3 id="engine-heading"><span class="icon" aria-hidden="true" data-icon="engine"></span>NuSMV engine</h3>
+            <button class="btn is-primary" type="button" id="engine-install" hidden><span class="icon" data-icon="arrow-down-to-line"></span><span id="engine-install-label">Install NuSMV</span></button>
           </div>
           <div class="engine-card" id="engine-card">
             <span class="engine-version" id="engine-version">Looking for NuSMV…</span>
             <span class="engine-path" id="engine-path"></span>
           </div>
           <div class="actions">
-            <button class="btn" type="button" id="engine-choose"><span class="icon" style="--icon: url(assets/icons/folder-open.svg)"></span>Choose binary…</button>
-            <button class="btn" type="button" id="engine-check"><span class="icon" style="--icon: url(assets/icons/arrow-sync.svg)"></span>Check for update</button>
+            <button class="btn" type="button" id="engine-choose"><span class="icon" data-icon="folder-open"></span>Choose binary…</button>
+            <button class="btn" type="button" id="engine-check"><span class="icon" data-icon="arrow-sync"></span>Check for update</button>
           </div>
           <p class="note" id="engine-note" role="status"></p>
         </section>
 
         <section class="setting-group" aria-labelledby="app-heading">
           <div class="setting-heading">
-            <h3 id="app-heading"><span class="icon" aria-hidden="true" style="--icon: url(assets/icons/arrow-sync.svg)"></span>Updates <span class="version" id="app-version"></span></h3>
-            <button class="btn" type="button" id="app-release" hidden><span class="icon" aria-hidden="true" style="--icon: url(assets/icons/open.svg)"></span>View release</button>
+            <h3 id="app-heading"><span class="icon" aria-hidden="true" data-icon="arrow-sync"></span>Updates <span class="version" id="app-version"></span></h3>
+            <button class="btn" type="button" id="app-release" hidden><span class="icon" aria-hidden="true" data-icon="open"></span>View release</button>
           </div>
           <label><input type="checkbox" role="switch" id="update-download"> Automatically download app updates</label>
           <label><input type="checkbox" role="switch" id="update-install"> Install downloaded updates when Studio quits</label>
           <div class="actions">
-            <button class="btn" type="button" id="app-check"><span class="icon" aria-hidden="true" style="--icon: url(assets/icons/arrow-sync.svg)"></span>Check for updates</button>
+            <button class="btn" type="button" id="app-check"><span class="icon" aria-hidden="true" data-icon="arrow-sync"></span>Check for updates</button>
             <span class="update-action-slot">
-              <button class="btn is-primary" type="button" id="app-download" hidden><span class="icon" aria-hidden="true" style="--icon: url(assets/icons/arrow-down-to-line.svg)"></span>Download update</button>
+              <button class="btn is-primary" type="button" id="app-download" hidden><span class="icon" aria-hidden="true" data-icon="arrow-down-to-line"></span>Download update</button>
               <button class="btn is-primary" type="button" id="app-install" hidden>Restart and install</button>
             </span>
           </div>
@@ -244,8 +264,9 @@
         </section>
 
         <section class="setting-group" aria-labelledby="editing-heading">
-          <h3 id="editing-heading"><span class="icon" aria-hidden="true" style="--icon: url(assets/icons/keyboard.svg)"></span>Editing</h3>
+          <h3 id="editing-heading"><span class="icon" aria-hidden="true" data-icon="keyboard"></span>Editing</h3>
           <label><input id="vim-enabled" type="checkbox" role="switch"> Vim keybindings</label>
+          <label><input id="format-on-save" type="checkbox" role="switch"> Format on save</label>
         </section>
       </div>
     </dialog>

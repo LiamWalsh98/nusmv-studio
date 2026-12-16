@@ -3,6 +3,7 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { allowsConeReduction } from './check-options.mjs';
+import { explainTransitions, traceFields } from './transitions.mjs';
 
 // RSS is sampled, so a short-lived allocation can exceed the budget between reads.
 async function residentKiB(pid) {
@@ -208,7 +209,7 @@ export async function runModel(
         return { code: null, output: error.output || '', incomplete: reason };
       }
     }
-    return await fullGraph(binary, dir, signal);
+    return await fullGraph(binary, dir, signal, text);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -218,11 +219,12 @@ const graphTimeMs = 12_000;
 const stateLimit = 512;
 const transitionLimit = 4096;
 
-async function fullGraph(binary, dir, signal) {
+async function fullGraph(binary, dir, signal, text) {
   const deadline = performance.now() + graphTimeMs;
-  function query(commands) {
-    return execute(binary, dir, commands + '\nquit\n', signal, Math.max(1, deadline - performance.now()));
+  function query(commands, limit = graphTimeMs) {
+    return execute(binary, dir, commands + '\nquit\n', signal, Math.max(1, Math.min(limit, deadline - performance.now())));
   }
+  const explain = (graph, allowGuards = true) => explainTransitions(graph, { query, dir, signal, text: allowGuards ? text : '' });
   const empty = note => ({ nodes: [], edges: [], note });
   const compute = 'go\ncompute_reachable\n';
   try {
@@ -248,24 +250,44 @@ async function fullGraph(binary, dir, signal) {
     // Fair transitions cover paths that can continue fairly forever. Ask
     // for one-step successors when some reachable states fall outside that set.
     const useFairExport = fairStates === states && transitions > 0;
-    const { output, code } = await query(compute +
-      (useFairExport ? 'print_fair_transitions -v -f dot\n' : '') +
+    const inputs = Number(summary.output.match(/Number of Input Variables: (\d+)/)?.[1]);
+    // DOT discards inputs. Use the tab-separated export when there are
+    // choices, keeping the compact DOT export for wide, input-free models.
+    const enumerate = format => query(compute +
+      (useFairExport ? 'print_fair_transitions -v -f ' + format + '\n' : '') +
       `print_reachable_states -v\necho STUDIO_INITIAL\nset shown_states ${stateLimit}\npick_state -i -a\n0`);
+    let format = inputs === 0 ? 'dot' : 'csv', result;
+    try {
+      result = await enumerate(format);
+    } catch (error) {
+      // CSV repeats both valuations on every row. Keep the graph when a
+      // wide model fits only in DOT, without assuming any missing inputs.
+      if (!useFairExport || format !== 'csv' || error.code !== 'OUTPUT_LIMIT') throw error;
+      format = 'dot';
+      result = await enumerate(format);
+    }
+    const { output, code } = result;
     const [reachableOutput, initialOutput] = output.split(/NuSMV > STUDIO_INITIAL[ \t]*\r?\n/);
     if (code !== 0 || !initialOutput?.includes('Chosen state is: 0'))
       throw new Error('NuSMV could not enumerate the initial states.');
     const model = reachableValuations(reachableOutput, states);
     const initial = stateChoices(initialOutput);
     if (!initial.length) throw new Error('NuSMV returned an empty list of initial states.');
-    for (const choice of initial) model.find(choice).initial = true;
-    if (!useFairExport) return await reachableGraph(query, dir, model, signal);
+    for (const choice of initial) model.find(choice.state).initial = true;
+    if (!useFairExport) return await explain(await reachableGraph(query, dir, model, signal));
+    if (format === 'csv') {
+      const edges = fairChoices(reachableOutput, model, inputs, transitions);
+      if (edges && new Set(edges.map(e => e.from)).size === states)
+        return await explain({ nodes: model.nodes, edges });
+      return await explain(await reachableGraph(query, dir, model, signal));
+    }
 
     if (!output.includes('strict digraph')) throw new Error(diagnostic(output));
     const nodes = Array.from(
       output.matchAll(/<FONT COLOR="blue">(\d+):<\/FONT><\/TD><TD><FONT COLOR="black">(.*?)<\/FONT><\/TD><\/TR>$/gmi),
       ([, id, text]) => {
         const label = text || 'Empty state';
-        return { id, label, initial: model.byLabel.get(label)?.initial ?? false, terminal: false };
+        return { ...model.byLabel.get(label), id, label };
       },
     );
     const ids = new Set(nodes.map(node => node.id));
@@ -274,19 +296,41 @@ async function fullGraph(binary, dir, signal) {
     for (const [, from, to] of output.matchAll(/^\s*(\d+) -> (\d+)\s*$/gm)) {
       if (!ids.has(from) || !ids.has(to)) throw new Error('NuSMV returned an incomplete state graph.');
       count++;
-      edges.set(from + ':' + to, { from, to, label: '' });
+      edges.set(from + ':' + to, { from, to, inputs: [] });
     }
     if (count !== transitions) throw new Error('NuSMV returned an incomplete state graph.');
     if (nodes.length !== states || nodes.some(n => !model.byLabel.has(n.label)) ||
         new Set([...edges.values()].map(e => e.from)).size !== states)
-      return await reachableGraph(query, dir, model, signal);
-    return { nodes, edges: [...edges.values()] };
+      return await explain(await reachableGraph(query, dir, model, signal));
+    return await explain({ nodes, edges: [...edges.values()] }, inputs === 0);
   } catch (error) {
     if (!budgetExceeded(error)) throw error;
     return empty(error.code === 'PREVIEW_TIMEOUT'
       ? `The full graph exceeded the ${graphTimeMs / 1000}-second time limit.`
       : `The full graph could not be drawn. ${error.message}`);
   }
+}
+
+function fairChoices(output, model, inputCount, transitionCount) {
+  const rows = output.split(/\r?\n/);
+  const start = rows.findIndex(line => line.endsWith('\tCurrID\tNextID'));
+  if (start < 0) return null;
+  const columns = rows[start].split('\t').slice(0, -2).map(field => field.slice(1, -1));
+  const fields = model.nodes[0].values.map(([name]) => name);
+  const inputs = columns.filter(name => !fields.includes(name) && !name.startsWith('next('));
+  if (inputs.length !== inputCount || fields.some(name => !columns.includes(name) || !columns.includes('next(' + name + ')')))
+    return null;
+  const edges = [];
+  for (const row of rows.slice(start + 1, start + 1 + transitionCount)) {
+    const cells = row.split('\t');
+    if (cells.length !== columns.length + 2) return null;
+    const values = new Map(columns.map((name, i) => [name, cells[i].slice(1, -1)]));
+    const from = model.lookup(values);
+    const to = model.lookup(fields.map(name => [name, values.get('next(' + name + ')')]));
+    if (!from || !to) return null;
+    edges.push({ from: from.id, to: to.id, inputs: inputs.map(name => [name, values.get(name)]) });
+  }
+  return edges.length === transitionCount ? edges : null;
 }
 
 // Both interactive choice lists and the reachable-state printer indent state
@@ -296,15 +340,15 @@ function stateAssignments(block) {
 }
 
 function stateChoices(output) {
-  return output.split(/^  =+ State =+\s*$/gm).slice(1).map(stateAssignments);
+  return output.split(/^  =+ State =+\s*$/gm).slice(1).map(block => ({
+    state: stateAssignments(block),
+    inputs: block.split(/^    \d+\) -+\s*$/gm).slice(1).map(choice =>
+      Array.from(choice.matchAll(/^    (\S.*?) = (.+)\r?$/gm), ([, name, value]) => [name, value.trimEnd()])),
+  }));
 }
 
 function valuesLabel(values) {
   return values.map(([name, value]) => name + ' = ' + value).join(', ') || 'Empty state';
-}
-
-function xmlText(text) {
-  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
 
 function reachableValuations(output, count) {
@@ -324,12 +368,13 @@ function reachableValuations(output, count) {
     return JSON.stringify(fields.map(name => assignments.get(name)));
   }
   const byKey = new Map(nodes.map(node => [key(node.values), node]));
+  const lookup = values => byKey.get(key(values));
   function find(values) {
-    const state = byKey.get(key(values));
+    const state = lookup(values);
     if (!state) throw new Error('NuSMV returned an unknown state valuation.');
     return state;
   }
-  return { nodes, byLabel, find };
+  return { nodes, byLabel, find, lookup };
 }
 
 async function reachableGraph(query, dir, model, signal) {
@@ -339,7 +384,7 @@ async function reachableGraph(query, dir, model, signal) {
   const commands = ['go', `set shown_states ${transitionLimit + 1}`];
   for (const { id, values } of nodes) {
     signal.throwIfAborted();
-    const fields = values.map(([name, value]) => `<value variable="${xmlText(name)}">${xmlText(value)}</value>`).join('');
+    const fields = traceFields(values);
     const file = 'state-' + id + '.xml';
     await writeFile(path.join(dir, file),
       `<counter-example type="1" id="1" desc="State"><node><state id="1">${fields}</state></node><loops/></counter-example>`);
@@ -364,9 +409,10 @@ async function reachableGraph(query, dir, model, signal) {
     choices += Array.from(block.matchAll(/^ +\d+\) -+/gm)).length;
     if (choices > transitionLimit)
       return { nodes: [], edges: [], note: `The model exceeds the full graph limit of ${transitionLimit.toLocaleString('en-US')} transitions.` };
-    for (const values of successors) {
-      const next = model.find(values);
-      edges.push({ from: node.id, to: next.id, label: '' });
+    for (const { state, inputs } of successors) {
+      const next = model.find(state);
+      for (const choice of inputs.length ? inputs : [[]])
+        edges.push({ from: node.id, to: next.id, inputs: choice });
     }
   }
   // NuSMV sends this confirmation to stderr and its state lists to stdout.

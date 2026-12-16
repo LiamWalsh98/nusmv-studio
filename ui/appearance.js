@@ -112,7 +112,7 @@ function buildChoices(key, options) {
     if (key === 'mode') {
       const icons = { light: 'weather-sunny', dark: 'weather-moon', system: 'day-night' };
       sample.className = 'icon';
-      sample.style.setProperty('--icon', 'url(assets/icons/' + icons[value] + '.svg)');
+      sample.dataset.icon = icons[value];
     } else {
       sample.className = key === 'background' ? 'pattern' : 'sample-button';
       sample.dataset[key] = value;

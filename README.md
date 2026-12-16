@@ -14,7 +14,7 @@ Edit SMV models, check properties with NuSMV, and step through counterexamples o
 | Platform | Installation |
 | --- | --- |
 | macOS · Apple Silicon | Open the DMG. Drag **NuSMV Studio** to **Applications**. |
-| Windows · x64 | Run the EXE installer. |
+| Windows · x64 | Run the EXE. Select **Install**, then **Finish**. |
 | Linux · x64 | Give the AppImage execute permission and run it. |
 
 ## Check a model
@@ -23,6 +23,8 @@ Edit SMV models, check properties with NuSMV, and step through counterexamples o
 2. Open an `.smv` file and select **Check**.
 3. Read the results in **Properties**. If a property fails, select a counterexample state to see it on the graph.
 4. Press the right arrow to follow the trace. Press the left arrow to go back.
+
+Use **Export counterexample** for CSV or JSON. Use **Export graph** for SVG, PNG, or Graphviz DOT.
 
 In the traffic light example, state 1.2 changes the light from red to green. One step later, yellow disproves `AG light != yellow`.
 

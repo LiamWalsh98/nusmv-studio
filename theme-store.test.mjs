@@ -19,7 +19,9 @@ test('saving a variation of a custom theme flattens its recipe and preserves the
   store.change('override', { key: 'glow', setting: false });
   store.change('save', 'Second');
   assert.equal(resolveAppearance(store.change('select', 'First')).glow, true);
-  assert.equal(resolveAppearance(store.change('select', 'Second')).background, 'dots');
+  const second = resolveAppearance(store.change('select', 'Second'));
+  assert.equal(second.background, 'dots');
+  assert.equal(second.glow, false);
   assert.equal(store.read().nonchalance, true);
   const before = readFileSync(store.file, 'utf8');
   assert.throws(() => store.change('save', 'first'), /exists/);
