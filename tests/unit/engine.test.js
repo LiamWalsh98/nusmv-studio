@@ -14,14 +14,15 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { zipSync } from 'fflate';
 import { EngineManager } from '../../src/engine/engine.js';
 
-const TARGET = { darwin: 'macos-universal', linux: 'linux64' }[
-  process.platform
-];
+const windows = process.platform === 'win32';
+const extension = windows ? 'zip' : 'tar.xz';
+const TARGET = { darwin: 'macos-universal', linux: 'linux64', win32: 'win64' }[process.platform];
 const skip =
   !TARGET || (process.platform === 'linux' && process.arch !== 'x64')
-    ? 'no POSIX official build target here'
+    ? 'no official build target here'
     : false;
 
 const tar = process.platform === 'linux' ? 'bsdtar' : 'tar';
@@ -48,31 +49,50 @@ after(() => {
 
 function fakeNusmv(dir, version) {
   mkdirSync(dir, { recursive: true });
+  const banner = version ? `*** This is NuSMV ${version} (compiled on test)` : 'Another program 1.0';
+  if (windows) {
+    const source = `class Engine {
+      static int Main() {
+        System.Console.Error.WriteLine("${banner}");
+        return 2;
+      }
+    }`;
+    execFileSync('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-Command',
+      'Add-Type -TypeDefinition ([Console]::In.ReadToEnd()) -OutputAssembly NuSMV.exe -OutputType ConsoleApplication -ErrorAction Stop',
+    ], { cwd: dir, input: source, windowsHide: true });
+    return join(dir, 'NuSMV.exe');
+  }
   const file = join(dir, 'NuSMV');
-  writeFileSync(
-    file,
-    version
-      ? `#!/bin/sh\necho "*** This is NuSMV ${version} (compiled on test)" >&2\nexit 2\n`
-      : '#!/bin/sh\nexit 1\n',
-  );
+  writeFileSync(file, `#!/bin/sh\necho "${banner}" >&2\nexit 2\n`);
   chmodSync(file, 0o755);
   return file;
 }
 
+function archiveFor(version, runs, outside) {
+  const top = `NuSMV-${version}-test`;
+  const work = mkdtempSync(join(scratch, 'build-'));
+  const binary = fakeNusmv(join(work, top, 'bin'), runs && version);
+  const escaped = '../../escaped-NuSMV';
+  if (windows) {
+    const entry = outside ? escaped : `${top}/bin/NuSMV.exe`;
+    return zipSync({ [entry]: readFileSync(binary) });
+  }
+  const archive = join(work, 'archive.tar.xz');
+  const rename = outside ? ['-P', '-s', `,^${top}/bin/NuSMV$,${escaped},`] : [];
+  execFileSync(tar, ['-cJf', archive, ...rename, '-C', work, top]);
+  return readFileSync(archive);
+}
+
 function publish(name, builds) {
   const links = builds.map(
-    ({ version, runs = true, tarArgs = [], checksum }) => {
-      const top = `NuSMV-${version}-test`;
-      const work = mkdtempSync(join(scratch, 'build-'));
-      fakeNusmv(join(work, top, 'bin'), runs && version);
-      const archive = join(work, 'archive.tar.xz');
-      execFileSync(tar, ['-cJf', archive, ...tarArgs, '-C', work, top]);
-      const bytes = readFileSync(archive);
-      const path = `/${name}/distrib/${version}/NuSMV-${version}-${TARGET}.tar.xz`;
+    ({ version, runs = true, outside = false, checksum }) => {
+      const bytes = archiveFor(version, runs, outside);
+      const path = `/${name}/distrib/${version}/NuSMV-${version}-${TARGET}.${extension}`;
       served.set(path, bytes);
       served.set(
         `${path}.sha256sum`,
-        `${checksum ?? createHash('sha256').update(bytes).digest('hex')} *NuSMV-${version}.tar.xz\n`,
+        `${checksum ?? createHash('sha256').update(bytes).digest('hex')} *NuSMV-${version}.${extension}\n`,
       );
       return `<a href="${path}">NuSMV ${version}</a>`;
     },
@@ -84,7 +104,7 @@ function publish(name, builds) {
 const engineFor = (downloadsUrl) =>
   new EngineManager(mkdtempSync(join(scratch, 'userdata-')), { downloadsUrl });
 const archiveRequests = () =>
-  requests.filter((url) => url.endsWith('.tar.xz')).length;
+  requests.filter((url) => url.endsWith('.' + extension)).length;
 
 test(
   'install switches to the newest build and reuses it on the next install',
@@ -142,7 +162,7 @@ test(
       fakeNusmv(mkdtempSync(join(scratch, 'chosen-')), '1.0.0'),
     );
 
-    await assert.rejects(engine.install());
+    await assert.rejects(engine.install(), /failed its SHA-256 check/);
     assert.deepEqual(await engine.status(), chosen);
   },
 );
@@ -152,19 +172,11 @@ test(
   { skip },
   async () => {
     const userData = mkdtempSync(join(scratch, 'userdata-'));
-    const downloadsUrl = publish('escape', [
-      {
-        version: '94.0.0',
-        tarArgs: [
-          '-P',
-          '-s',
-          ',^NuSMV-94.0.0-test/bin/NuSMV$,../../escaped-NuSMV,',
-        ],
-      },
-    ]);
+    const downloadsUrl = publish('escape', [{ version: '94.0.0', outside: true }]);
 
     await assert.rejects(
       new EngineManager(userData, { downloadsUrl }).install(),
+      /entry outside its folder/,
     );
     assert.equal(existsSync(join(userData, 'escaped-NuSMV')), false);
   },
@@ -179,9 +191,8 @@ test(
     writeFileSync(notNusmv, 'hello');
 
     await assert.rejects(new EngineManager(userData).choose(notNusmv));
-    writeFileSync(notNusmv, '#!/bin/sh\necho "Another program 1.0"\n');
-    chmodSync(notNusmv, 0o755);
-    await assert.rejects(new EngineManager(userData).choose(notNusmv));
+    const other = fakeNusmv(mkdtempSync(join(scratch, 'other-')), false);
+    await assert.rejects(new EngineManager(userData).choose(other));
     const binary = fakeNusmv(mkdtempSync(join(scratch, 'chosen-')), '2.5.4');
     assert.deepEqual(await new EngineManager(userData).choose(binary), {
       version: '2.5.4',
