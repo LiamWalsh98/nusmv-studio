@@ -99,6 +99,11 @@ jobs:
           fi
           [[ "$channel" =~ ^[A-Za-z0-9-]+$ ]]
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          # electron-builder skips even ad hoc signatures on pull requests.
+          # Keep the mounted app verifiable without a signing certificate.
+          if [[ "$RUNNER_OS" == macOS && "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            export CSC_FOR_PULL_REQUEST=true CSC_IDENTITY_AUTO_DISCOVERY=false
+          fi
           npx --no-install electron-builder --publish never
       - name: Test the Windows wizard and silent upgrade
         if: runner.os == 'Windows' && env.PACKAGE == 'true'
